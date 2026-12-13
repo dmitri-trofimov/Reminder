@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean minimalist M3 bell icon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,26 C43.5,26 35,34.5 35,45 L35,58 L29,65 L29,69 L79,69 L79,65 L73,58 L73,45 C73,34.5 64.5,26 54,26 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M47,73 C47,76.87 50.13,80 54,80 C57.87,80 61,76.87 61,73 Z" />
+    <path
+        android:fillColor="#FFAB91"
+        android:pathData="M71,30 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+</vector>

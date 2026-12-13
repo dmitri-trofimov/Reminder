@@ -1,0 +1,228 @@
+package me.dmitritrofimov.reminder.alarm
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import me.dmitritrofimov.reminder.R
+import me.dmitritrofimov.reminder.ReminderAppGraph
+import me.dmitritrofimov.reminder.shared.alarm.ActiveAlert
+import me.dmitritrofimov.reminder.shared.alarm.ActiveAlertHolder
+import me.dmitritrofimov.reminder.shared.alarm.AlarmPlaybackController
+import me.dmitritrofimov.reminder.shared.alarm.ReminderNotificationChannels
+import me.dmitritrofimov.reminder.shared.model.Reminder
+import me.dmitritrofimov.reminder.shared.model.ReminderLevel
+import me.dmitritrofimov.reminder.ui.AlarmRingingActivity
+
+class AlarmRingingService : Service() {
+
+    private lateinit var playback: AlarmPlaybackController
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var timeoutJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        playback = AlarmPlaybackController(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val alert = intent?.let { extractAlert(it) } ?: ActiveAlertHolder.activeAlert.value
+        if (alert == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        ActiveAlertHolder.setActive(alert)
+        acquireWakeLock()
+
+        val channelId = if (alert.level == ReminderLevel.CRITICAL) {
+            ReminderNotificationChannels.CHANNEL_CRITICAL
+        } else {
+            ReminderNotificationChannels.CHANNEL_ALARM
+        }
+
+        val fullScreenIntent = PendingIntent.getActivity(
+            this,
+            REQ_FULL_SCREEN,
+            AlarmRingingActivity.createIntent(this, alert),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val snoozeIntent = AlertActionReceiver.createPendingIntent(
+            context = this,
+            action = AlertActionReceiver.ACTION_SNOOZE,
+            alert = alert,
+            requestCode = REQ_SNOOZE,
+        )
+
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(alert.title)
+            .setContentText(alert.notes.ifBlank { getString(R.string.ringing_notification_text) })
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setLocalOnly(true)
+            .setFullScreenIntent(fullScreenIntent, true)
+            .setContentIntent(fullScreenIntent)
+            .addAction(
+                0,
+                getString(R.string.action_snooze_minutes, alert.snoozeDurationMinutes),
+                snoozeIntent,
+            )
+
+        // Level 2 allows one-tap Dismiss in the notification; Level 3 forces opening the hold-to-dismiss UI.
+        if (alert.level != ReminderLevel.CRITICAL) {
+            val dismissIntent = AlertActionReceiver.createPendingIntent(
+                context = this,
+                action = AlertActionReceiver.ACTION_DISMISS,
+                alert = alert,
+                requestCode = REQ_DISMISS,
+            )
+            builder.addAction(0, getString(R.string.action_dismiss), dismissIntent)
+        }
+
+        val notification = builder.build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID_RINGING,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID_RINGING, notification)
+        }
+
+        playback.start(alert.level)
+
+        // Launch ringing UI directly when screen is interactive (fullScreenIntent handles lockscreen/off screen).
+        runCatching {
+            startActivity(AlarmRingingActivity.createIntent(this, alert))
+        }
+
+        scheduleSafetyTimeout(alert)
+        return START_NOT_STICKY
+    }
+
+    private fun scheduleSafetyTimeout(alert: ActiveAlert) {
+        timeoutJob?.cancel()
+        timeoutJob = serviceScope.launch {
+            delay(AUTO_TIMEOUT_MILLIS)
+            playback.stop()
+            postMissedNotification(alert)
+            ReminderAppGraph.get(applicationContext).coordinator.userDismiss(
+                reminderId = alert.reminderId,
+                instanceId = alert.instanceId,
+                firedAtEpochMillis = alert.triggerAtEpochMillis,
+                isTest = alert.isTest,
+            )
+            stopSelf()
+        }
+    }
+
+    private fun postMissedNotification(alert: ActiveAlert) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(this, ReminderNotificationChannels.CHANNEL_MISSED)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(getString(R.string.missed_reminder_title, alert.title))
+            .setContentText(getString(R.string.missed_reminder_body))
+            .setAutoCancel(true)
+            .build()
+        nm.notify(PhonePlatformBridge.notificationIdFor(alert.reminderId) + 5000, notification)
+    }
+
+    private fun acquireWakeLock() {
+        releaseWakeLock()
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Reminder:AlarmRingingLock").apply {
+            setReferenceCounted(false)
+            acquire(AUTO_TIMEOUT_MILLIS + 30_000L)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { wl ->
+            runCatching { if (wl.isHeld) wl.release() }
+        }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        timeoutJob?.cancel()
+        playback.stop()
+        releaseWakeLock()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val NOTIFICATION_ID_RINGING = 2001
+        private const val REQ_FULL_SCREEN = 2010
+        private const val REQ_DISMISS = 2011
+        private const val REQ_SNOOZE = 2012
+        private const val AUTO_TIMEOUT_MILLIS = 10L * 60L * 1000L
+
+        const val EXTRA_REMINDER_ID = "extra_reminder_id"
+        const val EXTRA_INSTANCE_ID = "extra_instance_id"
+        const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_NOTES = "extra_notes"
+        const val EXTRA_LEVEL = "extra_level"
+        const val EXTRA_TRIGGER_AT = "extra_trigger_at"
+        const val EXTRA_SNOOZE_MIN = "extra_snooze_min"
+        const val EXTRA_IS_TEST = "extra_is_test"
+
+        fun createStartIntent(context: Context, alert: ActiveAlert): Intent {
+            return Intent(context, AlarmRingingService::class.java).apply {
+                putExtra(EXTRA_REMINDER_ID, alert.reminderId)
+                putExtra(EXTRA_INSTANCE_ID, alert.instanceId)
+                putExtra(EXTRA_TITLE, alert.title)
+                putExtra(EXTRA_NOTES, alert.notes)
+                putExtra(EXTRA_LEVEL, alert.level.name)
+                putExtra(EXTRA_TRIGGER_AT, alert.triggerAtEpochMillis)
+                putExtra(EXTRA_SNOOZE_MIN, alert.snoozeDurationMinutes)
+                putExtra(EXTRA_IS_TEST, alert.isTest)
+            }
+        }
+
+        fun extractAlert(intent: Intent): ActiveAlert? {
+            val id = intent.getStringExtra(EXTRA_REMINDER_ID) ?: return null
+            val instanceId = intent.getStringExtra(EXTRA_INSTANCE_ID) ?: return null
+            val title = intent.getStringExtra(EXTRA_TITLE) ?: return null
+            val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty()
+            val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.ALARM
+            val triggerAt = intent.getLongExtra(EXTRA_TRIGGER_AT, System.currentTimeMillis())
+            val snoozeMin = intent.getIntExtra(EXTRA_SNOOZE_MIN, Reminder.DEFAULT_SNOOZE_MINUTES)
+            val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
+            return ActiveAlert(
+                reminderId = id,
+                instanceId = instanceId,
+                title = title,
+                notes = notes,
+                level = level,
+                triggerAtEpochMillis = triggerAt,
+                snoozeDurationMinutes = snoozeMin,
+                isTest = isTest,
+            )
+        }
+    }
+}

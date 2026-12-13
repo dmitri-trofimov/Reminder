@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Reminder</string>
+
+    <string name="channel_gentle_name">Gentle Reminders</string>
+    <string name="channel_gentle_desc">Standard reminder notifications.</string>
+    <string name="channel_alarm_name">Alarm Reminders</string>
+    <string name="channel_alarm_desc">Full-screen alarm reminders synced with phone.</string>
+    <string name="channel_critical_name">Critical Siren Reminders</string>
+    <string name="channel_critical_desc">High-priority siren reminders bypassing Do Not Disturb.</string>
+    <string name="channel_missed_name">Missed Reminders</string>
+    <string name="channel_missed_desc">Timed-out reminders.</string>
+
+    <string name="title_reminders">Reminders</string>
+    <string name="section_paused">Paused</string>
+    <string name="empty_title">No reminders</string>
+    <string name="empty_subtitle">Add on phone or ask Sky</string>
+    <string name="action_sync">Sync phone</string>
+    <string name="action_enable_notifications">Allow alerts</string>
+    <string name="action_enable_dnd">Allow DND bypass</string>
+    <string name="action_enabled">Enabled</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_confirm_delete">Confirm delete</string>
+    <string name="action_back">Back</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_done">Done</string>
+    <string name="action_snooze_short">Snooze %1$dm</string>
+    <string name="action_hold_dismiss">Hold to dismiss</string>
+
+    <string name="level_gentle_short">Note</string>
+    <string name="level_alarm_short">Alarm</string>
+    <string name="level_critical_short">Siren</string>
+
+    <string name="recurrence_none">Once</string>
+    <string name="recurrence_daily">Daily</string>
+    <string name="recurrence_weekly">Weekly</string>
+    <string name="recurrence_monthly">Monthly</string>
+    <string name="recurrence_yearly">Yearly</string>
+
+    <string name="ringing_alarm_badge">ALARM</string>
+    <string name="ringing_critical_badge">SIREN</string>
+    <string name="ringing_notification_text">Tap to open</string>
+    <string name="missed_reminder_title">Missed: %1$s</string>
+    <string name="missed_reminder_body">Silenced after 10 min</string>
+</resources>

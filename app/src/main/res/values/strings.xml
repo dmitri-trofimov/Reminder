@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Reminder</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_gentle_name">Gentle Reminders</string>
+    <string name="channel_gentle_desc">Standard reminder notifications following system sound and Do Not Disturb settings.</string>
+    <string name="channel_alarm_name">Alarm Reminders</string>
+    <string name="channel_alarm_desc">Full-screen ringing alarm reminders synchronized with your watch.</string>
+    <string name="channel_critical_name">Critical Siren Reminders</string>
+    <string name="channel_critical_desc">Urgent high-volume siren reminders that bypass Do Not Disturb.</string>
+    <string name="channel_missed_name">Missed Reminders</string>
+    <string name="channel_missed_desc">Notifications for alarms that timed out without being dismissed.</string>
+
+    <!-- Main Screen -->
+    <string name="title_reminders">Reminders</string>
+    <string name="action_add_reminder">New reminder</string>
+    <string name="action_test_alerts">Test alert levels</string>
+    <string name="action_permissions">Alert permissions</string>
+    <string name="section_upcoming">Upcoming</string>
+    <string name="section_inactive">Completed &amp; paused</string>
+
+    <!-- Filter Chips -->
+    <string name="filter_all">All</string>
+    <string name="filter_active">Active</string>
+    <string name="filter_gentle">Notification</string>
+    <string name="filter_alarm">Alarm</string>
+    <string name="filter_critical">Siren</string>
+
+    <!-- Levels -->
+    <string name="level_gentle_short">Notification</string>
+    <string name="level_alarm_short">Alarm</string>
+    <string name="level_critical_short">Siren</string>
+    <string name="level_gentle_title">Level 1 · Notification</string>
+    <string name="level_gentle_desc">Quiet notification following your phone and Do Not Disturb mode.</string>
+    <string name="level_alarm_title">Level 2 · Alarm</string>
+    <string name="level_alarm_desc">Rings on phone and vibrates on watch until you dismiss or snooze.</string>
+    <string name="level_critical_title">Level 3 · Critical Siren</string>
+    <string name="level_critical_desc">Bypasses Do Not Disturb at full volume with a loud siren and hold-to-dismiss.</string>
+
+    <!-- Empty State -->
+    <string name="empty_title">No reminders yet</string>
+    <string name="empty_body">Create gentle notifications, synced phone-and-watch alarms, or critical DND-bypass sirens.</string>
+    <string name="empty_cta">Create first reminder</string>
+
+    <!-- Card Details -->
+    <string name="snoozed_until">Snoozed until %1$s</string>
+    <string name="cd_delete_reminder">Delete reminder</string>
+    <string name="cd_toggle_reminder">Toggle reminder</string>
+    <string name="snackbar_deleted">Deleted “%1$s”</string>
+    <string name="snackbar_test_sent">Triggered test %1$s</string>
+
+    <!-- Recurrence Labels -->
+    <string name="recurrence_none">Once</string>
+    <string name="recurrence_daily">Every day</string>
+    <string name="recurrence_weekly">Weekly</string>
+    <string name="recurrence_monthly">Monthly</string>
+    <string name="recurrence_yearly">Yearly</string>
+    <string name="day_mon_short">M</string>
+    <string name="day_tue_short">T</string>
+    <string name="day_wed_short">W</string>
+    <string name="day_thu_short">T</string>
+    <string name="day_fri_short">F</string>
+    <string name="day_sat_short">S</string>
+    <string name="day_sun_short">S</string>
+
+    <!-- Editor Sheet -->
+    <string name="editor_new_title">New reminder</string>
+    <string name="editor_edit_title">Edit reminder</string>
+    <string name="field_title_label">What should I remind you about?</string>
+    <string name="field_title_placeholder">Pay utility bills</string>
+    <string name="field_notes_label">Notes (optional)</string>
+    <string name="field_when_label">When</string>
+    <string name="field_level_label">Alert intensity</string>
+    <string name="field_repeat_label">Repeat</string>
+    <string name="field_snooze_label">Snooze duration</string>
+    <string name="preset_in_5m">+5m</string>
+    <string name="preset_in_15m">+15m</string>
+    <string name="preset_in_1h">+1h</string>
+    <string name="preset_tomorrow_9am">Tomorrow 09:00</string>
+    <string name="action_pick_date">Change date</string>
+    <string name="action_pick_time">Change time</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_confirm">OK</string>
+    <string name="snooze_minutes_chip">%1$d min</string>
+    <string name="error_title_required">Enter a reminder title</string>
+    <string name="dnd_warning_inline">Grant Do Not Disturb access in setup so Siren can override silent mode.</string>
+
+    <!-- Setup Checklist (Permissions) -->
+    <string name="setup_card_title">Finish alert setup</string>
+    <string name="setup_card_subtitle">Grant these system permissions so alarms ring reliably on time.</string>
+    <string name="setup_all_ready">All alert permissions are enabled.</string>
+    <string name="perm_notifications_title">Notifications</string>
+    <string name="perm_notifications_desc">Required to display gentle alerts and active alarm controls.</string>
+    <string name="perm_exact_alarm_title">Alarms &amp; reminders</string>
+    <string name="perm_exact_alarm_desc">Lets reminders fire at the exact second without system delay.</string>
+    <string name="perm_fullscreen_title">Full-screen alarms</string>
+    <string name="perm_fullscreen_desc">Allows Level 2 &amp; 3 alarms to wake the lock screen automatically.</string>
+    <string name="perm_dnd_title">Do Not Disturb override (Level 3)</string>
+    <string name="perm_dnd_desc">Lets Critical Siren alarms break through Do Not Disturb at full volume.</string>
+    <string name="perm_battery_title">Unrestricted battery (Recommended)</string>
+    <string name="perm_battery_desc">Prevents Samsung power saving from delaying background sync and alarms.</string>
+    <string name="action_grant">Enable</string>
+    <string name="action_granted">Ready</string>
+
+    <!-- Test Alerts Sheet -->
+    <string name="test_sheet_title">Test alert levels</string>
+    <string name="test_sheet_subtitle">Fires immediately on your phone and synced watch so you can verify sound, vibration, and dismissal.</string>
+    <string name="test_gentle_sample">Test gentle notification</string>
+    <string name="test_alarm_sample">Test alarm reminder</string>
+    <string name="test_critical_sample">Test critical siren</string>
+    <string name="test_sample_notes">Triggered from Reminder test panel</string>
+
+    <!-- Active Alert / Ringing Screen -->
+    <string name="ringing_alarm_badge">ALARM REMINDER</string>
+    <string name="ringing_critical_badge">CRITICAL SIREN</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_done">Done</string>
+    <string name="action_snooze_minutes">Snooze %1$d min</string>
+    <string name="action_hold_to_dismiss">Hold to dismiss</string>
+    <string name="hint_hold_to_dismiss">Press and hold for 1.5 seconds to silence the siren</string>
+    <string name="missed_reminder_title">Missed reminder: %1$s</string>
+    <string name="missed_reminder_body">Silenced automatically after 10 minutes.</string>
+    <string name="ringing_notification_text">Tap to open · Synced with watch</string>
+</resources>

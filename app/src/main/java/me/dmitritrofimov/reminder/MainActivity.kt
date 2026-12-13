@@ -1,0 +1,209 @@
+package me.dmitritrofimov.reminder
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
+import me.dmitritrofimov.reminder.permissions.PermissionChecker
+import me.dmitritrofimov.reminder.shared.model.Reminder
+import me.dmitritrofimov.reminder.shared.model.ReminderLevel
+import me.dmitritrofimov.reminder.ui.MainScreen
+import me.dmitritrofimov.reminder.ui.PermissionsSheet
+import me.dmitritrofimov.reminder.ui.ReminderEditorSheet
+import me.dmitritrofimov.reminder.ui.ReminderFormatters
+import me.dmitritrofimov.reminder.ui.TestAlertsSheet
+import me.dmitritrofimov.reminder.ui.theme.ReminderTheme
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val graph = ReminderAppGraph.get(applicationContext)
+
+        setContent {
+            ReminderTheme {
+                val reminders by graph.repository.visibleReminders.collectAsState()
+                val scope = rememberCoroutineScope()
+                val snackbarHostState = remember { SnackbarHostState() }
+                val lifecycleOwner = LocalLifecycleOwner.current
+
+                var permissions by remember { mutableStateOf(PermissionChecker.inspect(this)) }
+                var editingReminder by remember { mutableStateOf<Reminder?>(null) }
+                var showEditor by remember { mutableStateOf(false) }
+                var showTestSheet by remember { mutableStateOf(false) }
+                var showPermissionsSheet by remember { mutableStateOf(false) }
+
+                val notificationsLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) {
+                    permissions = PermissionChecker.inspect(this)
+                }
+
+                fun refreshLiveState() {
+                    permissions = PermissionChecker.inspect(this)
+                }
+
+                LaunchedEffect(Unit) {
+                    graph.coordinator.initializeAndSync()
+                    refreshLiveState()
+                }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            refreshLiveState()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                val requestNotificationsAction: () -> Unit = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        PermissionChecker.openAppDetails(this)
+                    }
+                }
+
+                MainScreen(
+                    reminders = reminders,
+                    permissions = permissions,
+                    snackbarHostState = snackbarHostState,
+                    onCreateClick = {
+                        editingReminder = null
+                        showEditor = true
+                    },
+                    onEditReminder = { reminder ->
+                        editingReminder = reminder
+                        showEditor = true
+                    },
+                    onToggleReminder = { reminder, enabled ->
+                        scope.launch {
+                            graph.repository.setEnabled(reminder.id, enabled)
+                        }
+                    },
+                    onDeleteReminder = { reminder ->
+                        scope.launch {
+                            graph.repository.delete(reminder.id)
+                            snackbarHostState.showSnackbar(
+                                getString(R.string.snackbar_deleted, reminder.title),
+                            )
+                        }
+                    },
+                    onOpenTestSheet = { showTestSheet = true },
+                    onOpenPermissionsSheet = { showPermissionsSheet = true },
+                    onRequestNotifications = requestNotificationsAction,
+                    onOpenExactAlarm = { PermissionChecker.openExactAlarmSettings(this) },
+                    onOpenFullScreen = { PermissionChecker.openFullScreenIntentSettings(this) },
+                    onOpenDnd = { PermissionChecker.openDndAccessSettings(this) },
+                    onOpenBattery = { PermissionChecker.openBatteryOptimizationSettings(this) },
+                )
+
+                if (showEditor) {
+                    ReminderEditorSheet(
+                        initial = editingReminder,
+                        dndBypassGranted = permissions.dndBypassGranted,
+                        onDismiss = { showEditor = false },
+                        onSave = { draft ->
+                            showEditor = false
+                            scope.launch {
+                                if (draft.id == null) {
+                                    graph.repository.create(
+                                        title = draft.title,
+                                        notes = draft.notes,
+                                        triggerAtEpochMillis = draft.triggerAtEpochMillis,
+                                        level = draft.level,
+                                        recurrence = draft.recurrence,
+                                        snoozeDurationMinutes = draft.snoozeDurationMinutes,
+                                    )
+                                } else {
+                                    graph.repository.update(
+                                        id = draft.id,
+                                        title = draft.title,
+                                        notes = draft.notes,
+                                        triggerAtEpochMillis = draft.triggerAtEpochMillis,
+                                        level = draft.level,
+                                        recurrence = draft.recurrence,
+                                        snoozeDurationMinutes = draft.snoozeDurationMinutes,
+                                        clearSnooze = true,
+                                    )
+                                }
+                            }
+                        },
+                        onDelete = { id ->
+                            showEditor = false
+                            scope.launch {
+                                val deleted = graph.repository.delete(id)
+                                if (deleted != null) {
+                                    snackbarHostState.showSnackbar(
+                                        getString(R.string.snackbar_deleted, deleted.title),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+
+                if (showTestSheet) {
+                    TestAlertsSheet(
+                        onDismiss = { showTestSheet = false },
+                        onTriggerTest = { level ->
+                            showTestSheet = false
+                            scope.launch {
+                                val title = when (level) {
+                                    ReminderLevel.GENTLE -> getString(R.string.test_gentle_sample)
+                                    ReminderLevel.ALARM -> getString(R.string.test_alarm_sample)
+                                    ReminderLevel.CRITICAL -> getString(R.string.test_critical_sample)
+                                }
+                                graph.coordinator.triggerTestAlert(
+                                    level = level,
+                                    title = title,
+                                    notes = getString(R.string.test_sample_notes),
+                                    notifyPeer = true,
+                                )
+                                snackbarHostState.showSnackbar(
+                                    getString(
+                                        R.string.snackbar_test_sent,
+                                        ReminderFormatters.levelShortName(this@MainActivity, level),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+
+                if (showPermissionsSheet) {
+                    PermissionsSheet(
+                        state = permissions,
+                        onDismiss = { showPermissionsSheet = false },
+                        onRequestNotifications = requestNotificationsAction,
+                        onOpenExactAlarm = { PermissionChecker.openExactAlarmSettings(this) },
+                        onOpenFullScreen = { PermissionChecker.openFullScreenIntentSettings(this) },
+                        onOpenDnd = { PermissionChecker.openDndAccessSettings(this) },
+                        onOpenBattery = { PermissionChecker.openBatteryOptimizationSettings(this) },
+                    )
+                }
+            }
+        }
+    }
+}
