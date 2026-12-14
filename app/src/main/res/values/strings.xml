@@ -134,10 +134,18 @@
 
     <!-- Active Alert / Ringing Screen -->
     <string name="ringing_alarm_badge">ALARM REMINDER</string>
+    <string name="ringing_alarm_short">ALARM</string>
     <string name="ringing_critical_badge">CRITICAL SIREN</string>
+    <string name="ringing_slide_or_tap_snooze_until">Slide or tap · Snooze until %1$s</string>
     <string name="action_dismiss">Dismiss</string>
+    <string name="action_off_short">Off</string>
     <string name="action_done">Done</string>
     <string name="action_snooze_minutes">Snooze %1$d min</string>
+    <string name="snooze_chip_plus_minutes">+%1$dm</string>
+    <string name="snooze_anchor_minutes">%1$dm</string>
+    <string name="cd_drag_alarm_handle">Slide left to snooze or right to dismiss</string>
+    <string name="cd_snooze_minutes">Snooze for %1$d minutes</string>
+    <string name="cd_dismiss_alarm">Dismiss alarm</string>
     <string name="action_hold_to_dismiss">Hold to dismiss</string>
     <string name="hint_hold_to_dismiss">Press and hold for 1.5 seconds to silence the siren</string>
     <string name="missed_reminder_title">Missed reminder: %1$s</string>

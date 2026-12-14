@@ -637,8 +637,13 @@ fun ReminderEditorDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         EditorSectionLabel(text = stringResource(R.string.field_snooze_label))
 
+                        val editorSnoozeOptions = remember(initialSnooze) {
+                            (SNOOZE_PRESET_MINUTES + initialSnooze.coerceIn(1, 120))
+                                .distinct()
+                                .sorted()
+                        }
                         SnoozeConnectedButtonGroup(
-                            options = listOf(5, 10, 15, 30),
+                            options = editorSnoozeOptions,
                             selectedMinutes = snoozeMinutes,
                             onSelect = { snoozeMinutes = it },
                         )
