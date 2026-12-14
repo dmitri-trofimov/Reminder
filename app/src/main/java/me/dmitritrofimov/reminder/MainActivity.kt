@@ -26,7 +26,7 @@ import me.dmitritrofimov.reminder.shared.model.Reminder
 import me.dmitritrofimov.reminder.shared.model.ReminderLevel
 import me.dmitritrofimov.reminder.ui.MainScreen
 import me.dmitritrofimov.reminder.ui.PermissionsSheet
-import me.dmitritrofimov.reminder.ui.ReminderEditorSheet
+import me.dmitritrofimov.reminder.ui.ReminderEditorDialog
 import me.dmitritrofimov.reminder.ui.ReminderFormatters
 import me.dmitritrofimov.reminder.ui.TestAlertsSheet
 import me.dmitritrofimov.reminder.ui.theme.ReminderTheme
@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                 )
 
                 if (showEditor) {
-                    ReminderEditorSheet(
+                    ReminderEditorDialog(
                         initial = editingReminder,
                         dndBypassGranted = permissions.dndBypassGranted,
                         onDismiss = { showEditor = false },

@@ -56,6 +56,11 @@
     <string name="recurrence_weekly">Weekly</string>
     <string name="recurrence_monthly">Monthly</string>
     <string name="recurrence_yearly">Yearly</string>
+    <string name="recurrence_none_desc">Does not repeat</string>
+    <string name="recurrence_daily_desc">Repeats every day</string>
+    <string name="recurrence_weekly_desc">Choose days of week</string>
+    <string name="recurrence_monthly_desc">Same day each month</string>
+    <string name="recurrence_yearly_desc">Same date every year</string>
     <string name="day_mon_short">M</string>
     <string name="day_tue_short">T</string>
     <string name="day_wed_short">W</string>
@@ -64,13 +69,16 @@
     <string name="day_sat_short">S</string>
     <string name="day_sun_short">S</string>
 
-    <!-- Editor Sheet -->
+    <!-- Editor Dialog -->
     <string name="editor_new_title">New reminder</string>
     <string name="editor_edit_title">Edit reminder</string>
-    <string name="field_title_label">What should I remind you about?</string>
+    <string name="field_title_label">What should I remind you about? *</string>
     <string name="field_title_placeholder">Pay utility bills</string>
+    <string name="field_required_hint">* Required</string>
     <string name="field_notes_label">Notes (optional)</string>
     <string name="field_when_label">When</string>
+    <string name="field_time_label">Time</string>
+    <string name="field_date_label">Date</string>
     <string name="field_level_label">Alert intensity</string>
     <string name="field_repeat_label">Repeat</string>
     <string name="field_snooze_label">Snooze duration</string>
@@ -84,6 +92,16 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_confirm">OK</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_keep_editing">Keep editing</string>
+    <string name="dialog_discard_title">Discard unsaved changes?</string>
+    <string name="dialog_discard_body">Your changes will not be saved if you close now.</string>
+    <string name="time_picker_dial_title">Select time</string>
+    <string name="time_picker_input_title">Enter time</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_error">Error</string>
+    <string name="cd_switch_to_keyboard">Switch to text input</string>
+    <string name="cd_switch_to_dial">Switch to clock dial</string>
     <string name="snooze_minutes_chip">%1$d min</string>
     <string name="error_title_required">Enter a reminder title</string>
     <string name="dnd_warning_inline">Grant Do Not Disturb access in setup so Siren can override silent mode.</string>

@@ -104,6 +104,13 @@ object ExpressiveTypography {
             fontFeatureSettings = "tnum",
         )
 
+    fun headlineMediumClockEmphasized(typography: Typography): TextStyle =
+        typography.headlineMedium.copy(
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum",
+        )
+
     fun titleLargeEmphasized(typography: Typography): TextStyle =
         typography.titleLarge.copy(
             fontWeight = FontWeight.Medium,

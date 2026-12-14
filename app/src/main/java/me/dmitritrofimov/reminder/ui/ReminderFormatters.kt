@@ -1,10 +1,12 @@
 package me.dmitritrofimov.reminder.ui
 
 import android.content.Context
+import android.text.format.DateFormat
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import me.dmitritrofimov.reminder.R
@@ -13,12 +15,18 @@ import me.dmitritrofimov.reminder.shared.model.RecurrenceRule
 import me.dmitritrofimov.reminder.shared.model.ReminderLevel
 
 object ReminderFormatters {
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private val time24Formatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private val time12Formatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     private val dateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
     private val dateWithYearFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 
     fun formatTime(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(timeFormatter)
+        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(time24Formatter)
+    }
+
+    fun formatTime(context: Context, epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
+        val formatter = if (DateFormat.is24HourFormat(context)) time24Formatter else time12Formatter
+        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(formatter)
     }
 
     fun formatDate(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
