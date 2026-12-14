@@ -8,7 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -85,6 +87,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun deleteWithUndo(reminder: Reminder) {
+                    scope.launch {
+                        val deleted = graph.repository.delete(reminder.id) ?: return@launch
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = getString(R.string.snackbar_deleted, deleted.title),
+                            actionLabel = getString(R.string.action_undo),
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            graph.repository.restore(reminder)
+                        }
+                    }
+                }
+
                 MainScreen(
                     reminders = reminders,
                     permissions = permissions,
@@ -102,14 +120,7 @@ class MainActivity : ComponentActivity() {
                             graph.repository.setEnabled(reminder.id, enabled)
                         }
                     },
-                    onDeleteReminder = { reminder ->
-                        scope.launch {
-                            graph.repository.delete(reminder.id)
-                            snackbarHostState.showSnackbar(
-                                getString(R.string.snackbar_deleted, reminder.title),
-                            )
-                        }
-                    },
+                    onDeleteReminder = ::deleteWithUndo,
                     onOpenTestSheet = { showTestSheet = true },
                     onOpenPermissionsSheet = { showPermissionsSheet = true },
                     onRequestNotifications = requestNotificationsAction,
@@ -153,12 +164,8 @@ class MainActivity : ComponentActivity() {
                         onDelete = { id ->
                             showEditor = false
                             scope.launch {
-                                val deleted = graph.repository.delete(id)
-                                if (deleted != null) {
-                                    snackbarHostState.showSnackbar(
-                                        getString(R.string.snackbar_deleted, deleted.title),
-                                    )
-                                }
+                                val previous = graph.repository.getById(id) ?: return@launch
+                                deleteWithUndo(previous)
                             }
                         },
                     )
@@ -181,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                     notes = getString(R.string.test_sample_notes),
                                     notifyPeer = true,
                                 )
+                                snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar(
                                     getString(
                                         R.string.snackbar_test_sent,

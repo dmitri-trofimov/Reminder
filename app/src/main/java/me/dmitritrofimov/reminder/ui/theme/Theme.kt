@@ -4,7 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -40,6 +40,9 @@ private val FallbackLightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF45464F),
     outline = Color(0xFF767680),
     outlineVariant = Color(0xFFC6C6D0),
+    inverseSurface = Color(0xFF2F3036),
+    inverseOnSurface = Color(0xFFF1F0F7),
+    inversePrimary = Color(0xFFB6C4FF),
 )
 
 private val FallbackDarkColors = darkColorScheme(
@@ -65,6 +68,9 @@ private val FallbackDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFC6C6D0),
     outline = Color(0xFF90909A),
     outlineVariant = Color(0xFF45464F),
+    inverseSurface = Color(0xFFE3E1E9),
+    inverseOnSurface = Color(0xFF2F3036),
+    inversePrimary = Color(0xFF2850C8),
 )
 
 /**
@@ -151,7 +157,7 @@ fun ReminderTheme(
         else -> FallbackLightColors
     }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
         content = content,
     )

@@ -1,6 +1,7 @@
 package me.dmitritrofimov.reminder.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -52,6 +55,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,8 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,7 +131,14 @@ fun MainScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                ExpressiveSnackbar(
+                    data = data,
+                    isVisible = snackbarHostState.currentSnackbarData == data,
+                )
+            }
+        },
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -621,4 +634,36 @@ private fun EmptyRemindersState(
             }
         }
     }
+}
+
+@Composable
+private fun ExpressiveSnackbar(
+    data: SnackbarData,
+    isVisible: Boolean,
+) {
+    val density = LocalDensity.current
+    val enterOffsetPx = remember(density) { with(density) { 48.dp.toPx() } }
+    val exitOffsetPx = remember(density) { with(density) { 24.dp.toPx() } }
+    val offsetY = remember(data) { Animatable(enterOffsetPx) }
+    val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val exitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+    LaunchedEffect(data, isVisible) {
+        if (isVisible) {
+            offsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = enterSpec,
+            )
+        } else {
+            offsetY.animateTo(
+                targetValue = exitOffsetPx,
+                animationSpec = exitSpec,
+            )
+        }
+    }
+
+    Snackbar(
+        snackbarData = data,
+        modifier = Modifier.graphicsLayer { translationY = offsetY.value },
+    )
 }

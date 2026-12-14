@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "me.dmitritrofimov.reminder"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "me.dmitritrofimov.reminder"

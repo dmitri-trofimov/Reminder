@@ -189,6 +189,30 @@ class ReminderRepository(
     }
 
     /**
+     * Restores a previously deleted reminder snapshot (e.g. via Undo) with a strictly newer
+     * [Reminder.updatedAtEpochMillis] so LWW sync overrides the deletion tombstone on peer devices.
+     */
+    suspend fun restore(reminder: Reminder): Reminder {
+        val now = clock.millis()
+        val result: Pair<Reminder, List<Reminder>> = mutex.withLock {
+            ensureLoadedLocked()
+            val current = rawById[reminder.id]
+            val restored = reminder.copy(
+                deleted = false,
+                updatedAtEpochMillis = maxOf(
+                    now,
+                    reminder.updatedAtEpochMillis + 1,
+                    (current?.updatedAtEpochMillis ?: 0L) + 1,
+                ),
+            )
+            rawById[restored.id] = restored
+            restored to persistAndPublishLocked(now)
+        }
+        onLocalMutation(result.second)
+        return result.first
+    }
+
+    /**
      * Marks all currently due pending reminders as fired for their effective trigger instant,
      * preventing duplicate AlarmManager triggers while notifications/alarms are active.
      */
