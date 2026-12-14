@@ -71,6 +71,8 @@ class WearAppGraph(private val appContext: Context) {
             gentleDesc = appContext.getString(R.string.channel_gentle_desc),
             alarmName = appContext.getString(R.string.channel_alarm_name),
             alarmDesc = appContext.getString(R.string.channel_alarm_desc),
+            alarmOngoingName = appContext.getString(R.string.channel_alarm_ongoing_name),
+            alarmOngoingDesc = appContext.getString(R.string.channel_alarm_ongoing_desc),
             criticalName = appContext.getString(R.string.channel_critical_name),
             criticalDesc = appContext.getString(R.string.channel_critical_desc),
             missedName = appContext.getString(R.string.channel_missed_name),

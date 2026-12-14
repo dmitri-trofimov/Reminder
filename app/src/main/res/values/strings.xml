@@ -7,6 +7,8 @@
     <string name="channel_gentle_desc">Standard reminder notifications following system sound and Do Not Disturb settings.</string>
     <string name="channel_alarm_name">Alarm Reminders</string>
     <string name="channel_alarm_desc">Full-screen ringing alarm reminders synchronized with your watch.</string>
+    <string name="channel_alarm_ongoing_name">Active Alarm (Silent)</string>
+    <string name="channel_alarm_ongoing_desc">Quiet notification shown in the shade while the full-screen alarm is already open.</string>
     <string name="channel_critical_name">Critical Siren Reminders</string>
     <string name="channel_critical_desc">Urgent high-volume siren reminders that bypass Do Not Disturb.</string>
     <string name="channel_missed_name">Missed Reminders</string>

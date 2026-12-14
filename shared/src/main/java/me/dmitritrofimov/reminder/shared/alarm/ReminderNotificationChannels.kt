@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 object ReminderNotificationChannels {
     const val CHANNEL_GENTLE = "reminder_gentle_v1"
     const val CHANNEL_ALARM = "reminder_alarm_v1"
+    const val CHANNEL_ALARM_ONGOING = "reminder_alarm_ongoing_v1"
     const val CHANNEL_CRITICAL = "reminder_critical_v1"
     const val CHANNEL_MISSED = "reminder_missed_v1"
 
@@ -19,6 +20,8 @@ object ReminderNotificationChannels {
         gentleDesc: String,
         alarmName: String,
         alarmDesc: String,
+        alarmOngoingName: String,
+        alarmOngoingDesc: String,
         criticalName: String,
         criticalDesc: String,
         missedName: String,
@@ -56,6 +59,17 @@ object ReminderNotificationChannels {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val alarmOngoing = NotificationChannel(
+            CHANNEL_ALARM_ONGOING,
+            alarmOngoingName,
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = alarmOngoingDesc
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         val critical = NotificationChannel(
             CHANNEL_CRITICAL,
             criticalName,
@@ -77,6 +91,6 @@ object ReminderNotificationChannels {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
-        nm.createNotificationChannels(listOf(gentle, alarm, critical, missed))
+        nm.createNotificationChannels(listOf(gentle, alarm, alarmOngoing, critical, missed))
     }
 }

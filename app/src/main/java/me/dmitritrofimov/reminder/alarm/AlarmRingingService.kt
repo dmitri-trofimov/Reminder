@@ -34,6 +34,7 @@ class AlarmRingingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var timeoutJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var currentAlert: ActiveAlert? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -41,19 +42,69 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SILENCE_HEADS_UP) {
+            val active = currentAlert
+            if (active == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (active.level == ReminderLevel.ALARM) {
+                val quietNotification = buildRingingNotification(active, silentOngoing = true)
+                startForegroundCompat(NOTIFICATION_ID_ONGOING, quietNotification)
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(NOTIFICATION_ID_RINGING)
+            }
+            return START_NOT_STICKY
+        }
+
         val alert = intent?.let { extractAlert(it) } ?: ActiveAlertHolder.activeAlert.value
         if (alert == null) {
             stopSelf()
             return START_NOT_STICKY
         }
 
+        currentAlert = alert
         ActiveAlertHolder.setActive(alert)
         acquireWakeLock()
 
-        val channelId = if (alert.level == ReminderLevel.CRITICAL) {
-            ReminderNotificationChannels.CHANNEL_CRITICAL
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val isLevel2Test = alert.level == ReminderLevel.ALARM && alert.isTest
+
+        if (isLevel2Test) {
+            // Test launched directly from the in-app sheet: open full-screen immediately on quiet channel (no heads-up banner)
+            val quietNotification = buildRingingNotification(alert, silentOngoing = true)
+            startForegroundCompat(NOTIFICATION_ID_ONGOING, quietNotification)
+            nm.cancel(NOTIFICATION_ID_RINGING)
         } else {
-            ReminderNotificationChannels.CHANNEL_ALARM
+            val ringingNotification = buildRingingNotification(alert, silentOngoing = false)
+            startForegroundCompat(NOTIFICATION_ID_RINGING, ringingNotification)
+            nm.cancel(NOTIFICATION_ID_ONGOING)
+        }
+
+        playback.start(alert.level)
+
+        // Google / Samsung Clock pattern for Level 2:
+        // - Locked / screen off: system promotes fullScreenIntent automatically without a heads-up banner.
+        // - Unlocked in another app: system shows only the compact heads-up banner (tap opens full-screen and clears banner).
+        // - In-app test (or Level 3 Critical): open full-screen UI directly.
+        if (isLevel2Test || alert.level == ReminderLevel.CRITICAL) {
+            runCatching {
+                startActivity(AlarmRingingActivity.createIntent(this, alert))
+            }
+        }
+
+        scheduleSafetyTimeout(alert)
+        return START_NOT_STICKY
+    }
+
+    private fun buildRingingNotification(
+        alert: ActiveAlert,
+        silentOngoing: Boolean,
+    ): android.app.Notification {
+        val channelId = when {
+            alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
+            silentOngoing -> ReminderNotificationChannels.CHANNEL_ALARM_ONGOING
+            else -> ReminderNotificationChannels.CHANNEL_ALARM
         }
 
         val fullScreenIntent = PendingIntent.getActivity(
@@ -75,17 +126,21 @@ class AlarmRingingService : Service() {
             .setContentTitle(alert.title)
             .setContentText(alert.notes.ifBlank { getString(R.string.ringing_notification_text) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (silentOngoing) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setLocalOnly(true)
-            .setFullScreenIntent(fullScreenIntent, true)
+            .setSilent(silentOngoing)
             .setContentIntent(fullScreenIntent)
             .addAction(
                 0,
                 getString(R.string.action_snooze_minutes, alert.snoozeDurationMinutes),
                 snoozeIntent,
             )
+
+        if (!silentOngoing) {
+            builder.setFullScreenIntent(fullScreenIntent, true)
+        }
 
         // Level 2 allows one-tap Dismiss in the notification; Level 3 forces opening the hold-to-dismiss UI.
         if (alert.level != ReminderLevel.CRITICAL) {
@@ -98,28 +153,20 @@ class AlarmRingingService : Service() {
             builder.addAction(0, getString(R.string.action_dismiss), dismissIntent)
         }
 
-        val notification = builder.build()
+        return builder.build()
+    }
 
+    private fun startForegroundCompat(notificationId: Int, notification: android.app.Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
-                NOTIFICATION_ID_RINGING,
+                notificationId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
         } else {
-            startForeground(NOTIFICATION_ID_RINGING, notification)
+            startForeground(notificationId, notification)
         }
-
-        playback.start(alert.level)
-
-        // Launch ringing UI directly when screen is interactive (fullScreenIntent handles lockscreen/off screen).
-        runCatching {
-            startActivity(AlarmRingingActivity.createIntent(this, alert))
-        }
-
-        scheduleSafetyTimeout(alert)
-        return START_NOT_STICKY
     }
 
     private fun scheduleSafetyTimeout(alert: ActiveAlert) {
@@ -166,9 +213,13 @@ class AlarmRingingService : Service() {
     }
 
     override fun onDestroy() {
+        currentAlert = null
         timeoutJob?.cancel()
         playback.stop()
         releaseWakeLock()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID_RINGING)
+        nm.cancel(NOTIFICATION_ID_ONGOING)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -176,11 +227,19 @@ class AlarmRingingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val ACTION_SILENCE_HEADS_UP = "me.dmitritrofimov.reminder.ACTION_SILENCE_HEADS_UP"
         private const val NOTIFICATION_ID_RINGING = 2001
+        private const val NOTIFICATION_ID_ONGOING = 2002
         private const val REQ_FULL_SCREEN = 2010
         private const val REQ_DISMISS = 2011
         private const val REQ_SNOOZE = 2012
         private const val AUTO_TIMEOUT_MILLIS = 10L * 60L * 1000L
+
+        fun createSilenceHeadsUpIntent(context: Context): Intent {
+            return Intent(context, AlarmRingingService::class.java).apply {
+                action = ACTION_SILENCE_HEADS_UP
+            }
+        }
 
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_INSTANCE_ID = "extra_instance_id"
