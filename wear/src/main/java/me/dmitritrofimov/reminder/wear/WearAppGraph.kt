@@ -76,6 +76,14 @@ class WearAppGraph(private val appContext: Context) {
             missedName = appContext.getString(R.string.channel_missed_name),
             missedDesc = appContext.getString(R.string.channel_missed_desc),
         )
+        wearClient.registerLiveListeners(
+            onSnapshot = { snapshot ->
+                appScope.launch { coordinator.onRemoteSnapshotReceived(snapshot) }
+            },
+            onRingEvent = { event ->
+                appScope.launch { coordinator.onRemoteRingEvent(event) }
+            },
+        )
         appScope.launch {
             coordinator.initializeAndSync()
         }

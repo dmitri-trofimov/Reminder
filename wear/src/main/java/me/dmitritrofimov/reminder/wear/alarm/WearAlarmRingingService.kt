@@ -1,15 +1,19 @@
 package me.dmitritrofimov.reminder.wear.alarm
 
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +36,10 @@ class WearAlarmRingingService : Service() {
     private lateinit var playback: AlarmPlaybackController
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var timeoutJob: Job? = null
+    private var playbackJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var screenWakeLock: PowerManager.WakeLock? = null
+    private val destroyed = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -55,14 +62,37 @@ class WearAlarmRingingService : Service() {
             ReminderNotificationChannels.CHANNEL_ALARM
         }
 
-        val fullScreenIntent = PendingIntent.getActivity(
-            this,
-            REQ_FULL_SCREEN,
-            WearRingingActivity.createIntent(this, alert),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val ringingIntent = WearRingingActivity.createIntent(this, alert)
+        val fullScreenIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val opts = ActivityOptions.makeBasic()
+                .setPendingIntentCreatorBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                )
+                .toBundle()
+            PendingIntent.getActivity(
+                this,
+                REQ_FULL_SCREEN,
+                ringingIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                opts,
+            )
+        } else {
+            PendingIntent.getActivity(
+                this,
+                REQ_FULL_SCREEN,
+                ringingIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        val snoozeIntent = WearAlertActionReceiver.createPendingIntent(
+            context = this,
+            action = WearAlertActionReceiver.ACTION_SNOOZE,
+            alert = alert,
+            requestCode = REQ_SNOOZE,
         )
 
-        val notification = NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(alert.title)
             .setContentText(alert.notes.ifBlank { getString(R.string.ringing_notification_text) })
@@ -73,7 +103,23 @@ class WearAlarmRingingService : Service() {
             .setLocalOnly(true)
             .setFullScreenIntent(fullScreenIntent, true)
             .setContentIntent(fullScreenIntent)
-            .build()
+            .addAction(
+                0,
+                getString(R.string.action_snooze_short, alert.snoozeDurationMinutes),
+                snoozeIntent,
+            )
+
+        if (alert.level != ReminderLevel.CRITICAL) {
+            val dismissIntent = WearAlertActionReceiver.createPendingIntent(
+                context = this,
+                action = WearAlertActionReceiver.ACTION_DISMISS,
+                alert = alert,
+                requestCode = REQ_DISMISS,
+            )
+            builder.addAction(0, getString(R.string.action_dismiss), dismissIntent)
+        }
+
+        val notification = builder.build()
 
         ServiceCompat.startForeground(
             this,
@@ -82,10 +128,24 @@ class WearAlarmRingingService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
 
-        playback.start(alert.level)
-
+        val canFsi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+        } else {
+            true
+        }
+        Log.i(TAG, "Starting WearRingingActivity (canFsi=$canFsi)")
         runCatching {
-            startActivity(WearRingingActivity.createIntent(this, alert))
+            startActivity(ringingIntent)
+        }.onFailure { err ->
+            Log.w(TAG, "Direct startActivity(WearRingingActivity) blocked; relying on fullScreenIntent", err)
+        }
+
+        // Start audio & vibration off the main thread so RingingActivity renders immediately without MediaPlayer.prepare() stall
+        playbackJob?.cancel()
+        playbackJob = serviceScope.launch(Dispatchers.IO) {
+            if (!destroyed.get()) {
+                playback.start(alert.level)
+            }
         }
 
         scheduleSafetyTimeout(alert)
@@ -126,6 +186,14 @@ class WearAlarmRingingService : Service() {
             setReferenceCounted(false)
             acquire(AUTO_TIMEOUT_MILLIS + 30_000L)
         }
+        @Suppress("DEPRECATION")
+        screenWakeLock = pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            "ReminderWear:ScreenWakeLock",
+        ).apply {
+            setReferenceCounted(false)
+            acquire(3_000L)
+        }
     }
 
     private fun releaseWakeLock() {
@@ -133,9 +201,15 @@ class WearAlarmRingingService : Service() {
             runCatching { if (wl.isHeld) wl.release() }
         }
         wakeLock = null
+        screenWakeLock?.let { wl ->
+            runCatching { if (wl.isHeld) wl.release() }
+        }
+        screenWakeLock = null
     }
 
     override fun onDestroy() {
+        destroyed.set(true)
+        playbackJob?.cancel()
         timeoutJob?.cancel()
         playback.stop()
         releaseWakeLock()
@@ -146,8 +220,11 @@ class WearAlarmRingingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TAG = "ReminderWearAlarm"
         private const val NOTIFICATION_ID_RINGING = 2501
         private const val REQ_FULL_SCREEN = 2510
+        private const val REQ_DISMISS = 2511
+        private const val REQ_SNOOZE = 2512
         private const val AUTO_TIMEOUT_MILLIS = 10L * 60L * 1000L
 
         const val EXTRA_REMINDER_ID = "extra_reminder_id"

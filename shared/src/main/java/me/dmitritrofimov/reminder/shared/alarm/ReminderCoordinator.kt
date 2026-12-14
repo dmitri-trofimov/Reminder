@@ -1,9 +1,13 @@
 package me.dmitritrofimov.reminder.shared.alarm
 
+import android.util.Log
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.dmitritrofimov.reminder.shared.model.Reminder
 import me.dmitritrofimov.reminder.shared.model.ReminderLevel
 import me.dmitritrofimov.reminder.shared.repository.ReminderRepository
@@ -128,7 +132,7 @@ class ReminderCoordinator(
         instanceId: String,
         firedAtEpochMillis: Long,
         isTest: Boolean = false,
-    ) {
+    ) = withContext(NonCancellable) {
         ActiveAlertHolder.markSettled(instanceId)
         ActiveAlertHolder.clearIfMatches(instanceId = instanceId, reminderId = reminderId)
         platformBridge.stopRingingService()
@@ -155,7 +159,7 @@ class ReminderCoordinator(
         instanceId: String,
         customMinutes: Int? = null,
         isTest: Boolean = false,
-    ) {
+    ) = withContext(NonCancellable) {
         ActiveAlertHolder.markSettled(instanceId)
         ActiveAlertHolder.clearIfMatches(instanceId = instanceId, reminderId = reminderId)
         platformBridge.stopRingingService()
@@ -192,7 +196,16 @@ class ReminderCoordinator(
     }
 
     suspend fun onRemoteRingEvent(event: RingEventPayload) {
-        repository.initialize()
+        if (event.type != RingEventType.SYNC_REQUEST && event.sentAtEpochMillis > 0L) {
+            val ageMillis = abs(System.currentTimeMillis() - event.sentAtEpochMillis)
+            if (ageMillis > MAX_RING_EVENT_AGE_MILLIS) {
+                Log.i(TAG, "Ignoring stale ${event.type} event (age=${ageMillis}ms) instance=${event.instanceId}")
+                return
+            }
+        }
+        if (event.type != RingEventType.START) {
+            repository.initialize()
+        }
         when (event.type) {
             RingEventType.START -> {
                 if (ActiveAlertHolder.isSettled(event.instanceId)) return
@@ -219,16 +232,23 @@ class ReminderCoordinator(
             }
 
             RingEventType.DISMISS -> {
+                val alreadySettled = ActiveAlertHolder.isSettled(event.instanceId)
+                val activeMatches = ActiveAlertHolder.activeAlert.value?.let {
+                    it.instanceId == event.instanceId || it.reminderId == event.reminderId
+                } == true
+                if (alreadySettled && !activeMatches) return
+
                 ActiveAlertHolder.markSettled(event.instanceId)
                 val cleared = ActiveAlertHolder.clearIfMatches(
                     instanceId = event.instanceId,
                     reminderId = event.reminderId,
                 )
+                Log.i(TAG, "Remote DISMISS instance=${event.instanceId} cleared=$cleared")
                 if (cleared) {
                     platformBridge.stopRingingService()
                 }
                 platformBridge.cancelGentleNotification(event.reminderId)
-                if (!event.reminderId.startsWith("test-")) {
+                if (!alreadySettled && !event.reminderId.startsWith("test-")) {
                     repository.dismiss(
                         id = event.reminderId,
                         firedAtEpochMillis = event.triggerAtEpochMillis.takeIf { it > 0L },
@@ -239,16 +259,23 @@ class ReminderCoordinator(
             }
 
             RingEventType.SNOOZE -> {
+                val alreadySettled = ActiveAlertHolder.isSettled(event.instanceId)
+                val activeMatches = ActiveAlertHolder.activeAlert.value?.let {
+                    it.instanceId == event.instanceId || it.reminderId == event.reminderId
+                } == true
+                if (alreadySettled && !activeMatches) return
+
                 ActiveAlertHolder.markSettled(event.instanceId)
                 val cleared = ActiveAlertHolder.clearIfMatches(
                     instanceId = event.instanceId,
                     reminderId = event.reminderId,
                 )
+                Log.i(TAG, "Remote SNOOZE instance=${event.instanceId} cleared=$cleared")
                 if (cleared) {
                     platformBridge.stopRingingService()
                 }
                 platformBridge.cancelGentleNotification(event.reminderId)
-                if (!event.reminderId.startsWith("test-")) {
+                if (!alreadySettled && !event.reminderId.startsWith("test-")) {
                     repository.snooze(
                         id = event.reminderId,
                         exactSnoozeUntilEpochMillis = event.snoozedUntilEpochMillis,
@@ -263,6 +290,11 @@ class ReminderCoordinator(
                 wearClient.pushSnapshot(all)
             }
         }
+    }
+
+    companion object {
+        private const val TAG = "ReminderSync"
+        private const val MAX_RING_EVENT_AGE_MILLIS = 60_000L
     }
 
     private fun sendStartEventAsync(alert: ActiveAlert) {

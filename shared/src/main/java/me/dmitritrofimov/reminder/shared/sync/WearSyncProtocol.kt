@@ -9,6 +9,7 @@ object WearSyncProtocol {
     const val PATH_RING_EVENT = "/reminder/ring_event"
 
     const val KEY_SNAPSHOT_JSON = "snapshot_json"
+    const val KEY_RING_EVENT_JSON = "ring_event_json"
     const val KEY_SENT_AT_MILLIS = "sent_at_millis"
 }
 

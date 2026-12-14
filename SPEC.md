@@ -29,7 +29,7 @@ Lifecycle rules:
 2. **Level 2 — Alarm (`ALARM`):**
    - Scheduled via `AlarmManager.setAlarmClock()`.
    - Launches a foreground `mediaPlayback` service and full-screen lockscreen-ready UI (`FullScreenIntent`, `showWhenLocked`, `turnScreenOn`) playing the system alarm ringtone (with synthesized chime fallback) on `USAGE_ALARM` plus rhythmic vibration.
-   - On Phone, uses a tactile **Dual-Drag** slider (slide right to **Dismiss**, slide left to **Snooze**, or single-tap either side anchor) paired with quick snooze duration chips (`+5m`, `+10m`, `+15m`, `+30m`, plus any custom configured duration); on Watch, dismissed or snoozed with a single tap.
+   - On Phone, uses a tactile **Dual-Drag** slider (slide right to **Dismiss**, slide left to **Snooze**, or single-tap either side anchor) paired with quick snooze duration chips (`+5m`, `+10m`, `+15m`, `+30m`, plus any custom configured duration); on Watch, uses a floating center orb with glowing bezel rim targets (slide/tap right to **Dismiss**, left to **Snooze**) and `5 · 10 · 15 · 30` snooze selection controllable by tap or clamped rotary bezel scrolling.
 3. **Level 3 — Critical Siren (`CRITICAL`):**
    - Everything from Level 2, plus notification channel DND bypass (`setBypassDnd(true)`), temporary `STREAM_ALARM` boost to maximum volume (previous volume is saved once and **always restored** on dismiss, snooze, auto-timeout, or service destruction), a synthesized rising dual-tone siren (3.5 s ramp from 55% to 100%), and aggressive vibration.
    - Dismissal requires a continuous **1.5-second hold** on both Phone and Watch to prevent accidental silencing.

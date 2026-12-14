@@ -49,6 +49,7 @@
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity=""
+            android:theme="@style/Theme.ReminderWear.Ringing"
             android:turnScreenOn="true" />
 
         <service

@@ -142,7 +142,6 @@ class AlarmRingingActivity : ComponentActivity() {
         setContent {
             ReminderTheme(darkTheme = true) {
                 val activeAlert by ActiveAlertHolder.activeAlert.collectAsState()
-                val scope = rememberCoroutineScope()
 
                 LaunchedEffect(activeAlert) {
                     if (activeAlert == null) {
@@ -154,26 +153,26 @@ class AlarmRingingActivity : ComponentActivity() {
                     AlarmRingingScreen(
                         alert = alert,
                         onDismiss = {
-                            scope.launch {
+                            graph.appScope.launch {
                                 graph.coordinator.userDismiss(
                                     reminderId = alert.reminderId,
                                     instanceId = alert.instanceId,
                                     firedAtEpochMillis = alert.triggerAtEpochMillis,
                                     isTest = alert.isTest,
                                 )
-                                finish()
                             }
+                            finish()
                         },
                         onSnooze = { minutes ->
-                            scope.launch {
+                            graph.appScope.launch {
                                 graph.coordinator.userSnooze(
                                     reminderId = alert.reminderId,
                                     instanceId = alert.instanceId,
                                     customMinutes = minutes,
                                     isTest = alert.isTest,
                                 )
-                                finish()
                             }
+                            finish()
                         },
                     )
                 }

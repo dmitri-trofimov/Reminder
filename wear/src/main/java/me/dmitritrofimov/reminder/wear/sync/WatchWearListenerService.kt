@@ -14,21 +14,32 @@ class WatchWearListenerService : WearableListenerService() {
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         val graph = WearAppGraph.get(applicationContext)
         val decodedLists = mutableListOf<List<me.dmitritrofimov.reminder.shared.model.Reminder>>()
+        val decodedRingEvents = mutableListOf<me.dmitritrofimov.reminder.shared.sync.RingEventPayload>()
         try {
             for (event in dataEvents) {
-                if (event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == WearSyncProtocol.PATH_SNAPSHOT) {
-                    val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                    val raw = dataMap.getString(WearSyncProtocol.KEY_SNAPSHOT_JSON) ?: continue
-                    graph.wearClient.decodeSnapshotJson(raw)?.let { decodedLists += it }
+                if (event.type != DataEvent.TYPE_CHANGED) continue
+                val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+                when (event.dataItem.uri.path) {
+                    WearSyncProtocol.PATH_SNAPSHOT -> {
+                        val raw = dataMap.getString(WearSyncProtocol.KEY_SNAPSHOT_JSON) ?: continue
+                        graph.wearClient.decodeSnapshotJson(raw)?.let { decodedLists += it }
+                    }
+                    WearSyncProtocol.PATH_RING_EVENT -> {
+                        val raw = dataMap.getString(WearSyncProtocol.KEY_RING_EVENT_JSON) ?: continue
+                        graph.wearClient.decodeRingEventJson(raw)?.let { decodedRingEvents += it }
+                    }
                 }
             }
         } finally {
             dataEvents.release()
         }
-        if (decodedLists.isNotEmpty()) {
+        if (decodedLists.isNotEmpty() || decodedRingEvents.isNotEmpty()) {
             graph.appScope.launch {
                 for (snapshot in decodedLists) {
                     graph.coordinator.onRemoteSnapshotReceived(snapshot)
+                }
+                for (ringEvent in decodedRingEvents) {
+                    graph.coordinator.onRemoteRingEvent(ringEvent)
                 }
             }
         }

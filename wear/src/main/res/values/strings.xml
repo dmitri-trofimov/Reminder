@@ -17,14 +17,19 @@
     <string name="empty_subtitle">Add on phone or ask Sky</string>
     <string name="action_sync">Sync phone</string>
     <string name="action_enable_notifications">Allow alerts</string>
-    <string name="action_enable_dnd">Allow DND bypass</string>
+    <string name="action_enable_fullscreen">Allow full-screen</string>
     <string name="action_enabled">Enabled</string>
     <string name="action_delete">Delete</string>
     <string name="action_confirm_delete">Confirm delete</string>
     <string name="action_back">Back</string>
     <string name="action_dismiss">Dismiss</string>
+    <string name="action_off_short">Off</string>
     <string name="action_done">Done</string>
     <string name="action_snooze_short">Snooze %1$dm</string>
+    <string name="snooze_anchor_minutes">%1$dm</string>
+    <string name="cd_drag_alarm_handle">Slide left to snooze or right to dismiss</string>
+    <string name="cd_snooze_minutes">Snooze for %1$d minutes</string>
+    <string name="cd_dismiss_alarm">Dismiss alarm</string>
     <string name="action_hold_dismiss">Hold to dismiss</string>
 
     <string name="level_gentle_short">Note</string>

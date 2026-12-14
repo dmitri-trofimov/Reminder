@@ -2,7 +2,6 @@ package me.dmitritrofimov.reminder.wear.ui
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -94,7 +93,7 @@ class WearMainActivity : ComponentActivity() {
 
                 var selectedReminderId by remember { mutableStateOf<String?>(null) }
                 var notificationsGranted by remember { mutableStateOf(hasNotificationsPermission()) }
-                var dndGranted by remember { mutableStateOf(hasDndPermission()) }
+                var fullScreenGranted by remember { mutableStateOf(hasFullScreenPermission()) }
 
                 val notifLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission(),
@@ -111,7 +110,7 @@ class WearMainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             notificationsGranted = hasNotificationsPermission()
-                            dndGranted = hasDndPermission()
+                            fullScreenGranted = hasFullScreenPermission()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -143,15 +142,15 @@ class WearMainActivity : ComponentActivity() {
                         WearRemindersListScreen(
                             reminders = reminders,
                             notificationsGranted = notificationsGranted,
-                            dndGranted = dndGranted,
+                            fullScreenGranted = fullScreenGranted,
                             onSelectReminder = { selectedReminderId = it.id },
                             onRequestNotifications = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
-                            onOpenDndSettings = {
-                                openWatchDndAccessSettings()
+                            onOpenFullScreenSettings = {
+                                openWatchFullScreenSettings()
                             },
                             onSync = {
                                 scope.launch {
@@ -175,32 +174,32 @@ class WearMainActivity : ComponentActivity() {
         }
     }
 
-    private fun hasDndPermission(): Boolean {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return nm.isNotificationPolicyAccessGranted
+    private fun hasFullScreenPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.canUseFullScreenIntent()
+        } else {
+            true
+        }
     }
 
-    private fun openWatchDndAccessSettings() {
-        val detailIntent = Intent("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS").apply {
-            data = Uri.fromParts("package", packageName, null)
+    private fun openWatchFullScreenSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            if (runCatching { startActivity(intent) }.isSuccess) return
         }
-        try {
-            startActivity(detailIntent)
-            return
-        } catch (_: ActivityNotFoundException) {
-            // Fall through to highlighted list
-        } catch (_: SecurityException) {
-            // Fall through to highlighted list
-        }
+        openWatchAppDetailsSettings()
+    }
+
+    private fun openWatchAppDetailsSettings() {
         runCatching {
-            val args = Bundle().apply {
-                putString(":settings:fragment_args_key", packageName)
-            }
-            val listIntent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
-                putExtra(":settings:fragment_args_key", packageName)
-                putExtra(":settings:show_fragment_args", args)
-            }
-            startActivity(listIntent)
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                },
+            )
         }
     }
 }
@@ -209,10 +208,10 @@ class WearMainActivity : ComponentActivity() {
 private fun WearRemindersListScreen(
     reminders: List<Reminder>,
     notificationsGranted: Boolean,
-    dndGranted: Boolean,
+    fullScreenGranted: Boolean,
     onSelectReminder: (Reminder) -> Unit,
     onRequestNotifications: () -> Unit,
-    onOpenDndSettings: () -> Unit,
+    onOpenFullScreenSettings: () -> Unit,
     onSync: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
@@ -246,13 +245,13 @@ private fun WearRemindersListScreen(
                 }
             }
 
-            if (!dndGranted) {
-                item(key = "perm_dnd") {
-                    FilledTonalButton(
-                        onClick = onOpenDndSettings,
+            if (!fullScreenGranted) {
+                item(key = "perm_fsi") {
+                    Button(
+                        onClick = onOpenFullScreenSettings,
                         modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Rounded.Warning, contentDescription = null) },
-                        label = { Text(stringResource(R.string.action_enable_dnd)) },
+                        icon = { Icon(Icons.Rounded.Alarm, contentDescription = null) },
+                        label = { Text(stringResource(R.string.action_enable_fullscreen)) },
                     )
                 }
             }
