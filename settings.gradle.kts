@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Reminder"
+rootProject.name = "Reminders"
 include(":shared", ":app", ":wear")

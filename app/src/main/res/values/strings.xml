@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Reminder</string>
+    <string name="app_name">Reminders</string>
 
     <!-- Notification Channels -->
     <string name="channel_standard_name">Standard Reminders</string>
@@ -136,7 +136,7 @@
     <string name="test_standard_sample">Test standard reminder</string>
     <string name="test_urgent_sample">Test urgent reminder</string>
     <string name="test_critical_sample">Test critical reminder</string>
-    <string name="test_sample_notes">Triggered from Reminder test panel</string>
+    <string name="test_sample_notes">Triggered from Reminders test panel</string>
 
     <!-- Active Alert / Ringing Screen -->
     <string name="ringing_snoozed_from">Snoozed from %1$s</string>

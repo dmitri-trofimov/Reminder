@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "me.dmitritrofimov.reminder"
+    namespace = "dev.vibecoder.reminders"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "me.dmitritrofimov.reminder"
+        applicationId = "dev.vibecoder.reminders"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

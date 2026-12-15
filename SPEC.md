@@ -1,8 +1,8 @@
-# Reminder — Product Specification
+# Reminders — Product Specification
 
 ## 1. Overview & Architecture
 
-Reminder is a backend-free, offline-first personal reminder app for **Android Phone** and **Wear OS** (`applicationId = "me.dmitritrofimov.reminder"` on both devices). It provides three escalating alert levels, synchronized phone-and-watch ringing/dismissal (Samsung Clock style), recurrence, snooze, and a local Android IPC API so companion apps such as **Sky Personal Assistant** can perform full reminder CRUD from either Phone or Watch.
+Reminders is a backend-free, offline-first personal reminder app for **Android Phone** and **Wear OS** (`applicationId = "dev.vibecoder.reminders"` on both devices). It provides three escalating alert levels, synchronized phone-and-watch ringing/dismissal (Samsung Clock style), recurrence, snooze, and a local Android IPC API so companion apps such as **Sky Personal Assistant** can perform full reminder CRUD from either Phone or Watch.
 
 - **UI Language:** English (`res/values/strings.xml` only; zero hardcoded UI copy so additional locales can be added cleanly).
 - **Visual System:** Material 3 with Dynamic Color on Android 12+ (curated M3 light/dark fallback) on Phone, and Wear Compose Material 3 on Watch.
@@ -60,9 +60,9 @@ Lifecycle rules:
 
 ## 6. External App IPC Contract (Sky Integration)
 
-Both Phone and Watch expose an exported `ContentProvider` protected by `signature` permission `me.dmitritrofimov.reminder.permission.MANAGE_REMINDERS`:
+Both Phone and Watch expose an exported `ContentProvider` protected by `signature` permission `dev.vibecoder.reminders.permission.MANAGE_REMINDERS`:
 
-- **Authority / URI:** `content://me.dmitritrofimov.reminder.provider`
+- **Authority / URI:** `content://dev.vibecoder.reminders.provider`
 - **Invocation:** `ContentResolver.call(uri, method, argJson, null)`
 - **Response `Bundle`:**
   - `protocol_version: Int` (`1`)
@@ -70,7 +70,7 @@ Both Phone and Watch expose an exported `ContentProvider` protected by `signatur
   - `data_json: String?` (when `ok == true`)
   - `error_code: String?` (`UNKNOWN_METHOD`, `INVALID_ARGUMENT`, `NOT_FOUND`, `INTERNAL_ERROR`) & `error_message: String?` (when `ok == false`)
 - **Supported Methods:**
-  - `ping` -> `{"protocolVersion":1,"app":"me.dmitritrofimov.reminder"}`
+  - `ping` -> `{"protocolVersion":1,"app":"dev.vibecoder.reminders"}`
   - `list_reminders` (`{"activeOnly":bool?,"level":string?,"fromEpochMillis":long?,"toEpochMillis":long?}`) -> `{"reminders":[ReminderDto...]}`
   - `create_reminder` (`{"title":string,"triggerAtEpochMillis":long?,"triggerAtIso":string?,"level":"STANDARD"|"URGENT"|"CRITICAL"|"1"|"2"|"3"?,"recurrence":RecurrenceRule?,"notes":string?,"snoozeDurationMinutes":int?,"enabled":bool?}`) -> `{"reminder":ReminderDto}`
   - `update_reminder` (`{"id":string, ...partial fields}`) -> `{"reminder":ReminderDto}`

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "me.dmitritrofimov.reminder.shared"
+    namespace = "dev.vibecoder.reminders.shared"
     compileSdk = 36
 
     defaultConfig {

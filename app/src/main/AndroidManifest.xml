@@ -2,10 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <permission
-        android:name="me.dmitritrofimov.reminder.permission.MANAGE_REMINDERS"
+        android:name="dev.vibecoder.reminders.permission.MANAGE_REMINDERS"
         android:protectionLevel="signature" />
 
-    <uses-permission android:name="me.dmitritrofimov.reminder.permission.MANAGE_REMINDERS" />
+    <uses-permission android:name="dev.vibecoder.reminders.permission.MANAGE_REMINDERS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -56,7 +56,7 @@
             android:name=".alarm.ReminderAlarmReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="me.dmitritrofimov.reminder.ACTION_FIRE_ALARM" />
+                <action android:name="dev.vibecoder.reminders.ACTION_FIRE_ALARM" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -90,8 +90,8 @@
 
         <provider
             android:name=".ipc.PhoneReminderContentProvider"
-            android:authorities="me.dmitritrofimov.reminder.provider"
+            android:authorities="dev.vibecoder.reminders.provider"
             android:exported="true"
-            android:permission="me.dmitritrofimov.reminder.permission.MANAGE_REMINDERS" />
+            android:permission="dev.vibecoder.reminders.permission.MANAGE_REMINDERS" />
     </application>
 </manifest>

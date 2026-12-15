@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Reminder</string>
+    <string name="app_name">Reminders</string>
 
     <string name="channel_standard_name">Standard Reminders</string>
     <string name="channel_standard_desc">Standard reminder notifications.</string>
