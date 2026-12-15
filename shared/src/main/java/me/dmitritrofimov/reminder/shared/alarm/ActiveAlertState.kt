@@ -16,6 +16,7 @@ data class ActiveAlert(
     val snoozeDurationMinutes: Int = Reminder.DEFAULT_SNOOZE_MINUTES,
     val snoozedFromEpochMillis: Long? = null,
     val isTest: Boolean = false,
+    val silent: Boolean = false,
 )
 
 object ActiveAlertHolder {

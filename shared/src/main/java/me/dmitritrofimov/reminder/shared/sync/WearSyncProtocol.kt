@@ -41,4 +41,5 @@ data class RingEventPayload(
     val snoozedFromEpochMillis: Long? = null,
     val snoozeDurationMinutes: Int = Reminder.DEFAULT_SNOOZE_MINUTES,
     val sentAtEpochMillis: Long = 0L,
+    val silent: Boolean = false,
 )

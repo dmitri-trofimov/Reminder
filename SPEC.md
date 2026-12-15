@@ -56,7 +56,7 @@ Lifecycle rules:
 ## 5. Permissions & Setup UX
 
 - The Phone main screen shows a live **Setup Checklist Card** (re-checked on `ON_RESUME`) for missing core permissions (**Notifications**, **Alarms & reminders**, **Full-screen alarms**) plus optional hardening (**Do Not Disturb override** for Level 3, **Unrestricted battery**). Once core permissions are granted, the card auto-hides; the full permission panel remains accessible from the top bar at any time.
-- A built-in **Test alert levels** panel lets the user immediately fire a live test of Level 1, Level 2, or Level 3 on both Phone and Watch.
+- Built-in **Test alert levels** (bell icon) and **Silent screen preview** (eye icon) panels let the user immediately trigger Level 1, Level 2, or Level 3 on both Phone and Watch — either with full live sound/vibration or completely muted for quiet UI testing.
 
 ## 6. External App IPC Contract (Sky Integration)
 

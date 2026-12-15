@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,9 +35,11 @@ import me.dmitritrofimov.reminder.shared.model.ReminderLevel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TestAlertsSheet(
+    silent: Boolean = false,
     onDismiss: () -> Unit,
     onTriggerTest: (ReminderLevel) -> Unit,
 ) {
+    val trailingIcon = if (silent) Icons.Rounded.Visibility else Icons.Rounded.PlayArrow
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -50,11 +53,11 @@ fun TestAlertsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(R.string.test_sheet_title),
+                text = stringResource(if (silent) R.string.test_sheet_silent_title else R.string.test_sheet_title),
                 style = MaterialTheme.typography.headlineMedium,
             )
             Text(
-                text = stringResource(R.string.test_sheet_subtitle),
+                text = stringResource(if (silent) R.string.test_sheet_silent_subtitle else R.string.test_sheet_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -63,6 +66,7 @@ fun TestAlertsSheet(
 
             TestLevelRow(
                 icon = Icons.Rounded.Notifications,
+                trailingIcon = trailingIcon,
                 title = stringResource(R.string.level_gentle_title),
                 subtitle = stringResource(R.string.level_gentle_desc),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -71,6 +75,7 @@ fun TestAlertsSheet(
             )
             TestLevelRow(
                 icon = Icons.Rounded.Alarm,
+                trailingIcon = trailingIcon,
                 title = stringResource(R.string.level_alarm_title),
                 subtitle = stringResource(R.string.level_alarm_desc),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -79,6 +84,7 @@ fun TestAlertsSheet(
             )
             TestLevelRow(
                 icon = Icons.Rounded.Warning,
+                trailingIcon = trailingIcon,
                 title = stringResource(R.string.level_critical_title),
                 subtitle = stringResource(R.string.level_critical_desc),
                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -92,6 +98,7 @@ fun TestAlertsSheet(
 @Composable
 private fun TestLevelRow(
     icon: ImageVector,
+    trailingIcon: ImageVector,
     title: String,
     subtitle: String,
     containerColor: Color,
@@ -114,7 +121,7 @@ private fun TestLevelRow(
                 Text(title, style = MaterialTheme.typography.titleMedium, color = contentColor)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = contentColor.copy(alpha = 0.82f))
             }
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = contentColor)
+            Icon(trailingIcon, contentDescription = null, tint = contentColor)
         }
     }
 }

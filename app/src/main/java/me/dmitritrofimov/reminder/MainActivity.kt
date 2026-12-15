@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 var permissions by remember { mutableStateOf(PermissionChecker.inspect(this)) }
                 var editingReminder by remember { mutableStateOf<Reminder?>(null) }
                 var showEditor by remember { mutableStateOf(false) }
-                var showTestSheet by remember { mutableStateOf(false) }
+                var testSheetSilent by remember { mutableStateOf<Boolean?>(null) }
                 var showPermissionsSheet by remember { mutableStateOf(false) }
 
                 val notificationsLauncher = rememberLauncherForActivityResult(
@@ -121,7 +121,8 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDeleteReminder = ::deleteWithUndo,
-                    onOpenTestSheet = { showTestSheet = true },
+                    onOpenSilentPreviewSheet = { testSheetSilent = true },
+                    onOpenTestSheet = { testSheetSilent = false },
                     onOpenPermissionsSheet = { showPermissionsSheet = true },
                     onRequestNotifications = requestNotificationsAction,
                     onOpenExactAlarm = { PermissionChecker.openExactAlarmSettings(this) },
@@ -171,11 +172,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showTestSheet) {
+                val activeTestSheetSilent = testSheetSilent
+                if (activeTestSheetSilent != null) {
                     TestAlertsSheet(
-                        onDismiss = { showTestSheet = false },
+                        silent = activeTestSheetSilent,
+                        onDismiss = { testSheetSilent = null },
                         onTriggerTest = { level ->
-                            showTestSheet = false
+                            val isSilent = activeTestSheetSilent
+                            testSheetSilent = null
                             scope.launch {
                                 val title = when (level) {
                                     ReminderLevel.GENTLE -> getString(R.string.test_gentle_sample)
@@ -187,11 +191,16 @@ class MainActivity : ComponentActivity() {
                                     title = title,
                                     notes = getString(R.string.test_sample_notes),
                                     notifyPeer = true,
+                                    silent = isSilent,
                                 )
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar(
                                     getString(
-                                        R.string.snackbar_test_sent,
+                                        if (isSilent) {
+                                            R.string.snackbar_silent_preview_sent
+                                        } else {
+                                            R.string.snackbar_test_sent
+                                        },
                                         ReminderFormatters.levelShortName(this@MainActivity, level),
                                     ),
                                 )

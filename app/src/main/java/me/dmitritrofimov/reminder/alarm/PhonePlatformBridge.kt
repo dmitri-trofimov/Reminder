@@ -41,7 +41,14 @@ class PhonePlatformBridge(private val context: Context) : ReminderPlatformBridge
             requestCode = notificationIdFor(alert.reminderId) + 20_000,
         )
 
-        val notification = NotificationCompat.Builder(context, ReminderNotificationChannels.CHANNEL_GENTLE)
+        val channelId = if (alert.silent) {
+            // CHANNEL_ALARM is IMPORTANCE_HIGH with sound=null and vibration=false, so heads-up UI works silently
+            ReminderNotificationChannels.CHANNEL_ALARM
+        } else {
+            ReminderNotificationChannels.CHANNEL_GENTLE
+        }
+
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(alert.title)
             .setContentText(alert.notes.ifBlank { context.getString(R.string.level_gentle_short) })
@@ -49,6 +56,7 @@ class PhonePlatformBridge(private val context: Context) : ReminderPlatformBridge
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(false)
             .setLocalOnly(true) // Watch displays its own synced Wear notification
+            .setSilent(alert.silent)
             .setContentIntent(openIntent)
             .addAction(0, context.getString(R.string.action_done), doneIntent)
             .addAction(

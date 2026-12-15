@@ -82,7 +82,11 @@ class AlarmRingingService : Service() {
             nm.cancel(NOTIFICATION_ID_ONGOING)
         }
 
-        playback.start(alert.level)
+        if (alert.silent) {
+            playback.stop()
+        } else {
+            playback.start(alert.level)
+        }
 
         // Presentation pattern:
         // - Locked / screen off: system promotes fullScreenIntent automatically without a heads-up banner.
@@ -252,6 +256,7 @@ class AlarmRingingService : Service() {
         const val EXTRA_SNOOZE_MIN = "extra_snooze_min"
         const val EXTRA_SNOOZED_FROM = "extra_snoozed_from"
         const val EXTRA_IS_TEST = "extra_is_test"
+        const val EXTRA_SILENT = "extra_silent"
 
         fun createStartIntent(context: Context, alert: ActiveAlert): Intent {
             return Intent(context, AlarmRingingService::class.java).apply {
@@ -264,6 +269,7 @@ class AlarmRingingService : Service() {
                 putExtra(EXTRA_SNOOZE_MIN, alert.snoozeDurationMinutes)
                 alert.snoozedFromEpochMillis?.let { putExtra(EXTRA_SNOOZED_FROM, it) }
                 putExtra(EXTRA_IS_TEST, alert.isTest)
+                putExtra(EXTRA_SILENT, alert.silent)
             }
         }
 
@@ -281,6 +287,7 @@ class AlarmRingingService : Service() {
                 null
             }
             val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
+            val silent = intent.getBooleanExtra(EXTRA_SILENT, false)
             return ActiveAlert(
                 reminderId = id,
                 instanceId = instanceId,
@@ -291,6 +298,7 @@ class AlarmRingingService : Service() {
                 snoozeDurationMinutes = snoozeMin,
                 snoozedFromEpochMillis = snoozedFrom,
                 isTest = isTest,
+                silent = silent,
             )
         }
     }

@@ -242,6 +242,7 @@ class WearRingingActivity : ComponentActivity() {
                     putExtra(WearAlarmRingingService.EXTRA_SNOOZED_FROM, it)
                 }
                 putExtra(WearAlarmRingingService.EXTRA_IS_TEST, alert.isTest)
+                putExtra(WearAlarmRingingService.EXTRA_SILENT, alert.silent)
             }
         }
     }

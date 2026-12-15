@@ -18,6 +18,7 @@
     <string name="title_reminders">Reminders</string>
     <string name="action_add_reminder">New reminder</string>
     <string name="action_test_alerts">Test alert levels</string>
+    <string name="action_silent_preview_alerts">Silent screen preview</string>
     <string name="action_permissions">Alert permissions</string>
     <string name="section_upcoming">Upcoming</string>
     <string name="section_inactive">Completed &amp; paused</string>
@@ -51,6 +52,7 @@
     <string name="cd_toggle_reminder">Toggle reminder</string>
     <string name="snackbar_deleted">Deleted “%1$s”</string>
     <string name="snackbar_test_sent">Triggered test %1$s</string>
+    <string name="snackbar_silent_preview_sent">Opened silent preview %1$s</string>
 
     <!-- Recurrence Labels -->
     <string name="recurrence_none">Once</string>
@@ -129,6 +131,8 @@
     <!-- Test Alerts Sheet -->
     <string name="test_sheet_title">Test alert levels</string>
     <string name="test_sheet_subtitle">Fires immediately on your phone and synced watch so you can verify sound, vibration, and dismissal.</string>
+    <string name="test_sheet_silent_title">Silent screen preview</string>
+    <string name="test_sheet_silent_subtitle">Opens immediately on your phone and synced watch with sound and vibration muted so you can test the screens quietly.</string>
     <string name="test_gentle_sample">Test gentle notification</string>
     <string name="test_alarm_sample">Test alarm reminder</string>
     <string name="test_critical_sample">Test critical siren</string>

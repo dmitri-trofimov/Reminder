@@ -265,6 +265,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     putExtra(AlarmRingingService.EXTRA_SNOOZED_FROM, it)
                 }
                 putExtra(AlarmRingingService.EXTRA_IS_TEST, alert.isTest)
+                putExtra(AlarmRingingService.EXTRA_SILENT, alert.silent)
             }
         }
     }
@@ -584,23 +585,17 @@ private fun AlarmRingingScreen(
                 }
             }
 
-            // Bottom Elevated Action Dock (no quick-snooze duration chips)
-            val dockShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            // Elevated Floating Action Dock positioned ~2 cm higher for comfortable thumb reach
+            val dockShape = RoundedCornerShape(28.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 116.dp)
                     .clip(dockShape)
                     .background(palette.dockBg)
-                    .drawBehind {
-                        drawLine(
-                            color = palette.railBorder,
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, 0f),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                    .border(BorderStroke(1.dp, palette.railBorder), dockShape)
+                    .padding(horizontal = 14.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {

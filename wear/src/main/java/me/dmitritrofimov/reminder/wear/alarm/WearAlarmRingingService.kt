@@ -104,22 +104,27 @@ class WearAlarmRingingService : Service() {
         }
 
         // Watch audio policy:
+        // - Silent preview: skip all audio and vibration.
         // - Level 2 (ALARM): vibration only (avoids phone+watch speaker echo).
         // - Level 3 (CRITICAL): vibration only when phone is nearby over Bluetooth; play alarm sound on watch as a fallback when phone is disconnected.
         playbackJob?.cancel()
-        playbackJob = serviceScope.launch(Dispatchers.IO) {
-            if (destroyed.get()) return@launch
-            val playAudio = if (alert.level == ReminderLevel.CRITICAL) {
-                val phoneNearby = withTimeoutOrNull(NEARBY_CHECK_TIMEOUT_MS) {
-                    WearAppGraph.get(applicationContext).wearClient.hasNearbyConnectedPeer()
-                } ?: false
-                Log.i(TAG, "Watch Critical playback: phoneNearby=$phoneNearby, playAudio=${!phoneNearby}")
-                !phoneNearby
-            } else {
-                false
-            }
-            if (!destroyed.get()) {
-                playback.start(alert.level, playAudio = playAudio)
+        if (alert.silent) {
+            playback.stop()
+        } else {
+            playbackJob = serviceScope.launch(Dispatchers.IO) {
+                if (destroyed.get()) return@launch
+                val playAudio = if (alert.level == ReminderLevel.CRITICAL) {
+                    val phoneNearby = withTimeoutOrNull(NEARBY_CHECK_TIMEOUT_MS) {
+                        WearAppGraph.get(applicationContext).wearClient.hasNearbyConnectedPeer()
+                    } ?: false
+                    Log.i(TAG, "Watch Critical playback: phoneNearby=$phoneNearby, playAudio=${!phoneNearby}")
+                    !phoneNearby
+                } else {
+                    false
+                }
+                if (!destroyed.get()) {
+                    playback.start(alert.level, playAudio = playAudio)
+                }
             }
         }
 
@@ -298,6 +303,7 @@ class WearAlarmRingingService : Service() {
         const val EXTRA_SNOOZE_MIN = "extra_snooze_min"
         const val EXTRA_SNOOZED_FROM = "extra_snoozed_from"
         const val EXTRA_IS_TEST = "extra_is_test"
+        const val EXTRA_SILENT = "extra_silent"
 
         fun createStartIntent(context: Context, alert: ActiveAlert): Intent {
             return Intent(context, WearAlarmRingingService::class.java).apply {
@@ -310,6 +316,7 @@ class WearAlarmRingingService : Service() {
                 putExtra(EXTRA_SNOOZE_MIN, alert.snoozeDurationMinutes)
                 alert.snoozedFromEpochMillis?.let { putExtra(EXTRA_SNOOZED_FROM, it) }
                 putExtra(EXTRA_IS_TEST, alert.isTest)
+                putExtra(EXTRA_SILENT, alert.silent)
             }
         }
 
@@ -327,6 +334,7 @@ class WearAlarmRingingService : Service() {
                 null
             }
             val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
+            val silent = intent.getBooleanExtra(EXTRA_SILENT, false)
             return ActiveAlert(
                 reminderId = id,
                 instanceId = instanceId,
@@ -337,6 +345,7 @@ class WearAlarmRingingService : Service() {
                 snoozeDurationMinutes = snoozeMin,
                 snoozedFromEpochMillis = snoozedFrom,
                 isTest = isTest,
+                silent = silent,
             )
         }
     }

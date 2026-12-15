@@ -109,6 +109,7 @@ class ReminderCoordinator(
         title: String,
         notes: String = "",
         notifyPeer: Boolean = true,
+        silent: Boolean = false,
     ) {
         val now = System.currentTimeMillis()
         val id = "test-${level.name.lowercase()}"
@@ -121,6 +122,7 @@ class ReminderCoordinator(
             triggerAtEpochMillis = now,
             snoozeDurationMinutes = Reminder.DEFAULT_SNOOZE_MINUTES,
             isTest = true,
+            silent = silent,
         )
         if (level == ReminderLevel.GENTLE) {
             platformBridge.showGentleNotification(alert)
@@ -229,6 +231,7 @@ class ReminderCoordinator(
                     snoozeDurationMinutes = event.snoozeDurationMinutes,
                     snoozedFromEpochMillis = event.snoozedFromEpochMillis,
                     isTest = isTest,
+                    silent = event.silent,
                 )
                 if (event.level == ReminderLevel.GENTLE) {
                     platformBridge.showGentleNotification(alert)
@@ -318,6 +321,7 @@ class ReminderCoordinator(
                     snoozedFromEpochMillis = alert.snoozedFromEpochMillis,
                     snoozeDurationMinutes = alert.snoozeDurationMinutes,
                     sentAtEpochMillis = System.currentTimeMillis(),
+                    silent = alert.silent,
                 ),
             )
         }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +99,7 @@ fun MainScreen(
     onEditReminder: (Reminder) -> Unit,
     onToggleReminder: (Reminder, Boolean) -> Unit,
     onDeleteReminder: (Reminder) -> Unit,
+    onOpenSilentPreviewSheet: () -> Unit,
     onOpenTestSheet: () -> Unit,
     onOpenPermissionsSheet: () -> Unit,
     onRequestNotifications: () -> Unit,
@@ -150,6 +152,12 @@ fun MainScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    IconButton(onClick = onOpenSilentPreviewSheet) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = stringResource(R.string.action_silent_preview_alerts),
+                        )
+                    }
                     IconButton(onClick = onOpenTestSheet) {
                         Icon(
                             imageVector = Icons.Rounded.NotificationsActive,
