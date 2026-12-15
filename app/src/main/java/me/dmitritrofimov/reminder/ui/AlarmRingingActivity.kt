@@ -1,6 +1,5 @@
 package me.dmitritrofimov.reminder.ui
 
-import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -18,6 +17,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -26,24 +26,21 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,15 +49,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Snooze
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,18 +72,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,13 +99,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,6 +118,42 @@ import me.dmitritrofimov.reminder.ui.theme.ExpressiveTypography
 import me.dmitritrofimov.reminder.ui.theme.ReminderTheme
 
 internal val SNOOZE_PRESET_MINUTES = listOf(5, 10, 15, 30)
+private const val CRITICAL_HOLD_DURATION_MS = 1_500L
+private const val CRITICAL_UNLOCK_GRACE_MS = 4_000L
+private const val CRITICAL_OPEN_LOCK_ICON_MS = 650L
+
+private data class RingingPalette(
+    val surface: Color,
+    val glow: Color,
+    val glowAlpha: Float,
+    val primary: Color,
+    val tertiary: Color,
+    val crestHighlight: Color,
+    val badgeBg: Color,
+    val badgeBorder: Color,
+    val badgeText: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val railBg: Color,
+    val railBorder: Color,
+    val anchorRight: Color,
+    val puckLockedBg: Color,
+    val puckLockedFg: Color,
+    val puckUnlockedBg: Color,
+    val puckUnlockedFg: Color,
+    val puckSnoozeBg: Color,
+    val puckSnoozeFg: Color,
+    val chipSelectedBg: Color,
+    val chipSelectedFg: Color,
+    val chipUnselectedBg: Color,
+    val chipUnselectedBorder: Color,
+)
+
+private data class PuckLockUiState(
+    val isLocked: Boolean = false,
+    val isHolding: Boolean = false,
+    val holdProgress: Float = 0f,
+)
 
 class AlarmRingingActivity : ComponentActivity() {
 
@@ -182,7 +218,8 @@ class AlarmRingingActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (ActiveAlertHolder.activeAlert.value?.level == ReminderLevel.ALARM) {
+        val level = ActiveAlertHolder.activeAlert.value?.level
+        if (level == ReminderLevel.ALARM || level == ReminderLevel.CRITICAL) {
             runCatching {
                 startService(AlarmRingingService.createSilenceHeadsUpIntent(this))
             }
@@ -199,14 +236,11 @@ class AlarmRingingActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-            km.requestDismissKeyguard(this, null)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -232,41 +266,86 @@ class AlarmRingingActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmRingingScreen(
-    alert: ActiveAlert,
-    onDismiss: () -> Unit,
-    onSnooze: (Int) -> Unit,
-) {
-    if (alert.level == ReminderLevel.CRITICAL) {
-        CriticalLevelRingingScreen(
-            alert = alert,
-            onDismiss = onDismiss,
-            onSnooze = { onSnooze(alert.snoozeDurationMinutes) },
-        )
-    } else {
-        AlarmLevelRingingScreen(
-            alert = alert,
-            onDismiss = onDismiss,
-            onSnooze = onSnooze,
-        )
+private fun rememberRingingPalette(isCritical: Boolean): RingingPalette {
+    val colorScheme = MaterialTheme.colorScheme
+    return remember(isCritical, colorScheme) {
+        if (isCritical) {
+            RingingPalette(
+                surface = Color(0xFF1A0D10),
+                glow = Color(0xFF981620),
+                glowAlpha = 0.62f,
+                primary = Color(0xFFFF6E63),
+                tertiary = Color(0xFFFFB77C),
+                crestHighlight = Color(0xFFFFDAD6),
+                badgeBg = Color(0xFFFF5449).copy(alpha = 0.16f),
+                badgeBorder = Color(0xFFFF6E63).copy(alpha = 0.30f),
+                badgeText = Color(0xFFFFB4AB),
+                onSurface = Color(0xFFFFF2F0),
+                onSurfaceVariant = Color(0xFFDEC2BF),
+                railBg = Color(0xFFFF6E63).copy(alpha = 0.10f),
+                railBorder = Color(0xFFFF6E63).copy(alpha = 0.28f),
+                anchorRight = Color(0xFFFF897D),
+                puckLockedBg = Color(0xFFD93B36),
+                puckLockedFg = Color(0xFFFFF5F4),
+                puckUnlockedBg = Color(0xFFFF897D),
+                puckUnlockedFg = Color(0xFF4A0005),
+                puckSnoozeBg = Color(0xFFFFB77C),
+                puckSnoozeFg = Color(0xFF4A2200),
+                chipSelectedBg = Color(0xFF5C3418),
+                chipSelectedFg = Color(0xFFFFDCC2),
+                chipUnselectedBg = Color(0xFFFF6E63).copy(alpha = 0.09f),
+                chipUnselectedBorder = Color(0xFFFF6E63).copy(alpha = 0.20f),
+            )
+        } else {
+            RingingPalette(
+                surface = colorScheme.surface,
+                glow = colorScheme.primaryContainer,
+                glowAlpha = 0.56f,
+                primary = colorScheme.primary,
+                tertiary = colorScheme.tertiary,
+                crestHighlight = colorScheme.onPrimaryContainer,
+                badgeBg = colorScheme.primary.copy(alpha = 0.12f),
+                badgeBorder = colorScheme.primary.copy(alpha = 0.18f),
+                badgeText = colorScheme.primary,
+                onSurface = colorScheme.onSurface,
+                onSurfaceVariant = colorScheme.onSurfaceVariant,
+                railBg = colorScheme.primary.copy(alpha = 0.08f),
+                railBorder = colorScheme.primary.copy(alpha = 0.22f),
+                anchorRight = colorScheme.primary,
+                puckLockedBg = colorScheme.primary,
+                puckLockedFg = colorScheme.onPrimary,
+                puckUnlockedBg = colorScheme.primary,
+                puckUnlockedFg = colorScheme.onPrimary,
+                puckSnoozeBg = colorScheme.tertiary,
+                puckSnoozeFg = colorScheme.onTertiary,
+                chipSelectedBg = colorScheme.tertiaryContainer,
+                chipSelectedFg = colorScheme.onTertiaryContainer,
+                chipUnselectedBg = colorScheme.primary.copy(alpha = 0.08f),
+                chipUnselectedBorder = colorScheme.primary.copy(alpha = 0.16f),
+            )
+        }
     }
 }
 
 @Composable
-private fun AlarmLevelRingingScreen(
+private fun AlarmRingingScreen(
     alert: ActiveAlert,
     onDismiss: () -> Unit,
     onSnooze: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val colorScheme = MaterialTheme.colorScheme
+    val isCritical = alert.level == ReminderLevel.CRITICAL
+    val palette = rememberRingingPalette(isCritical = isCritical)
 
     var selectedSnoozeMinutes by remember(alert.instanceId) {
         mutableIntStateOf(alert.snoozeDurationMinutes.coerceIn(1, 120))
     }
     var nowMillis by remember(alert.instanceId) { mutableLongStateOf(System.currentTimeMillis()) }
     var actionSettled by remember(alert.instanceId) { mutableStateOf(false) }
+    var puckLockState by remember(alert.instanceId, isCritical) {
+        mutableStateOf(PuckLockUiState(isLocked = isCritical))
+    }
 
     LaunchedEffect(alert.instanceId) {
         while (true) {
@@ -306,19 +385,16 @@ private fun AlarmLevelRingingScreen(
         }
     }
 
-    val glowColor = colorScheme.primaryContainer
-    val surfaceColor = colorScheme.surface
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(surfaceColor)
+            .background(palette.surface)
             .drawBehind {
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            glowColor.copy(alpha = 0.56f),
-                            surfaceColor,
+                            palette.glow.copy(alpha = palette.glowAlpha),
+                            palette.surface,
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.34f),
                         radius = size.maxDimension * 0.58f,
@@ -335,11 +411,11 @@ private fun AlarmLevelRingingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top compact live metadata pill (ALARM · elapsed time)
+            // Top compact live metadata pill (ALARM / CRITICAL · elapsed time)
             Surface(
                 shape = CircleShape,
-                color = colorScheme.primary.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.18f)),
+                color = palette.badgeBg,
+                border = BorderStroke(1.dp, palette.badgeBorder),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
@@ -347,19 +423,21 @@ private fun AlarmLevelRingingScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.ringing_alarm_short),
+                        text = stringResource(
+                            if (isCritical) R.string.ringing_critical_badge else R.string.ringing_alarm_short,
+                        ),
                         style = ExpressiveTypography.labelMediumEmphasized(MaterialTheme.typography),
-                        color = colorScheme.primary,
+                        color = palette.badgeText,
                     )
                     Text(
                         text = "·",
                         style = MaterialTheme.typography.labelMedium,
-                        color = colorScheme.onSurfaceVariant,
+                        color = palette.onSurfaceVariant,
                     )
                     Text(
                         text = elapsedFormatted,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = colorScheme.onSurfaceVariant,
+                        color = palette.onSurfaceVariant,
                     )
                 }
             }
@@ -376,10 +454,10 @@ private fun AlarmLevelRingingScreen(
                 WaterRippleTimeHero(
                     timeText = ReminderFormatters.formatTime(context, alert.triggerAtEpochMillis),
                     maxRippleRadius = maxRippleRadius,
-                    primaryColor = colorScheme.primary,
-                    tertiaryColor = colorScheme.tertiary,
-                    crestHighlightColor = colorScheme.onPrimaryContainer,
-                    textColor = colorScheme.onSurface,
+                    primaryColor = palette.primary,
+                    tertiaryColor = palette.tertiary,
+                    crestHighlightColor = palette.crestHighlight,
+                    textColor = palette.onSurface,
                 )
 
                 Spacer(Modifier.height(14.dp))
@@ -387,7 +465,7 @@ private fun AlarmLevelRingingScreen(
                 Text(
                     text = alert.title,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colorScheme.onSurface,
+                    color = palette.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
@@ -405,7 +483,7 @@ private fun AlarmLevelRingingScreen(
                         Text(
                             text = alert.notes,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = colorScheme.onSurfaceVariant,
+                            color = palette.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -418,15 +496,40 @@ private fun AlarmLevelRingingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                val hintText = when {
+                    !isCritical -> stringResource(R.string.ringing_slide_or_tap_snooze_until, snoozeUntilFormatted)
+                    puckLockState.isHolding && puckLockState.isLocked -> {
+                        val remainingSec = ((1f - puckLockState.holdProgress) * CRITICAL_HOLD_DURATION_MS / 1000f)
+                            .coerceAtLeast(0f)
+                        val remainingFormatted = String.format(Locale.US, "%.1fs", remainingSec)
+                        stringResource(R.string.ringing_holding_to_unlock, remainingFormatted)
+                    }
+                    !puckLockState.isLocked -> stringResource(R.string.ringing_unlocked_slide_hint)
+                    else -> stringResource(R.string.ringing_hold_to_unlock_snooze_until, snoozeUntilFormatted)
+                }
+                val hintColor by animateColorAsState(
+                    targetValue = when {
+                        isCritical && puckLockState.isHolding && puckLockState.isLocked -> palette.onSurface
+                        isCritical && !puckLockState.isLocked -> palette.badgeText
+                        else -> palette.onSurfaceVariant
+                    },
+                    animationSpec = ExpressiveMotion.fastEffects(),
+                    label = "ringingHintColor",
+                )
+
                 Text(
-                    text = stringResource(R.string.ringing_slide_or_tap_snooze_until, snoozeUntilFormatted),
+                    text = hintText,
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = colorScheme.onSurfaceVariant,
+                    color = hintColor,
                     textAlign = TextAlign.Center,
                 )
 
                 DualDragAlarmSlider(
+                    instanceKey = alert.instanceId,
                     snoozeMinutes = selectedSnoozeMinutes,
+                    palette = palette,
+                    requiresHoldToUnlock = isCritical,
+                    onLockStateChanged = { puckLockState = it },
                     onSnooze = safeSnooze,
                     onDismiss = safeDismiss,
                 )
@@ -434,6 +537,7 @@ private fun AlarmLevelRingingScreen(
                 QuickSnoozeChipRow(
                     options = snoozeOptions,
                     selectedMinutes = selectedSnoozeMinutes,
+                    palette = palette,
                     onSelect = { minutes ->
                         selectedSnoozeMinutes = minutes
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -546,20 +650,108 @@ private fun WaterRippleTimeHero(
 
 @Composable
 private fun DualDragAlarmSlider(
+    instanceKey: String,
     snoozeMinutes: Int,
+    palette: RingingPalette,
+    requiresHoldToUnlock: Boolean,
+    onLockStateChanged: (PuckLockUiState) -> Unit,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
     val currentOnSnooze by rememberUpdatedState(onSnooze)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnLockStateChanged by rememberUpdatedState(onLockStateChanged)
 
-    val offsetX = remember { Animatable(0f) }
-    var isDragging by remember { mutableStateOf(false) }
+    val offsetX = remember(instanceKey) { Animatable(0f) }
+    val shakeOffsetPx = remember(instanceKey) { Animatable(0f) }
+    val unlockPopScale = remember(instanceKey) { Animatable(1f) }
+    val burstProgress = remember(instanceKey) { Animatable(1f) }
+
+    var isDragging by remember(instanceKey) { mutableStateOf(false) }
+    var isLocked by remember(instanceKey, requiresHoldToUnlock) { mutableStateOf(requiresHoldToUnlock) }
+    var isHolding by remember(instanceKey) { mutableStateOf(false) }
+    var holdProgress by remember(instanceKey) { mutableFloatStateOf(0f) }
+    var graceProgress by remember(instanceKey) { mutableFloatStateOf(0f) }
+    var showOpenLockIcon by remember(instanceKey) { mutableStateOf(false) }
+    var shakeTrigger by remember(instanceKey) { mutableIntStateOf(0) }
+    var unlockTrigger by remember(instanceKey) { mutableIntStateOf(0) }
+
+    var holdJob by remember(instanceKey) { mutableStateOf<Job?>(null) }
+    var graceJob by remember(instanceKey) { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(instanceKey) {
+        onDispose {
+            holdJob?.cancel()
+            graceJob?.cancel()
+        }
+    }
+
+    LaunchedEffect(isLocked, isHolding, holdProgress) {
+        currentOnLockStateChanged(
+            PuckLockUiState(
+                isLocked = isLocked,
+                isHolding = isHolding,
+                holdProgress = holdProgress,
+            ),
+        )
+    }
+
+    LaunchedEffect(shakeTrigger) {
+        if (shakeTrigger == 0) return@LaunchedEffect
+        val amp = with(density) { 6.dp.toPx() }
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        shakeOffsetPx.snapTo(0f)
+        shakeOffsetPx.animateTo(
+            targetValue = 0f,
+            animationSpec = keyframes {
+                durationMillis = 320
+                -amp at 55
+                amp at 120
+                (-amp * 0.65f) at 185
+                (amp * 0.65f) at 245
+                0f at 320
+            },
+        )
+    }
+
+    LaunchedEffect(unlockTrigger) {
+        if (unlockTrigger == 0) return@LaunchedEffect
+        showOpenLockIcon = true
+        launch {
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+        }
+        launch {
+            unlockPopScale.snapTo(0.92f)
+            unlockPopScale.animateTo(1.13f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
+            unlockPopScale.animateTo(1f, ExpressiveMotion.fastSpatial())
+        }
+        delay(CRITICAL_OPEN_LOCK_ICON_MS)
+        showOpenLockIcon = false
+    }
+
+    fun startUnlockGraceTimer() {
+        if (!requiresHoldToUnlock) return
+        graceJob?.cancel()
+        graceJob = scope.launch {
+            val startMs = System.currentTimeMillis()
+            while (true) {
+                val elapsed = System.currentTimeMillis() - startMs
+                val remaining = (1f - elapsed.toFloat() / CRITICAL_UNLOCK_GRACE_MS.toFloat()).coerceIn(0f, 1f)
+                graceProgress = remaining
+                if (remaining <= 0f) {
+                    isLocked = true
+                    showOpenLockIcon = false
+                    break
+                }
+                delay(16L)
+            }
+        }
+    }
 
     val bellTransition = rememberInfiniteTransition(label = "puckBellShake")
     val bellRotation by bellTransition.animateFloat(
@@ -587,7 +779,19 @@ private fun DualDragAlarmSlider(
 
     val snoozeContentDesc = stringResource(R.string.cd_snooze_minutes, snoozeMinutes)
     val dismissContentDesc = stringResource(R.string.cd_dismiss_alarm)
-    val dragContentDesc = stringResource(R.string.cd_drag_alarm_handle)
+    val dragContentDesc = stringResource(
+        if (requiresHoldToUnlock && isLocked) {
+            R.string.cd_hold_to_unlock_alarm_handle
+        } else {
+            R.string.cd_drag_alarm_handle
+        },
+    )
+
+    val anchorAlpha by animateFloatAsState(
+        targetValue = if (requiresHoldToUnlock && isLocked) 0.36f else 1f,
+        animationSpec = ExpressiveMotion.defaultEffects(),
+        label = "anchorAlpha",
+    )
 
     // Outer container sized to puckSize (70dp) with no clipping so the circular puck cleanly overhangs the 58dp rail
     BoxWithConstraints(
@@ -598,6 +802,7 @@ private fun DualDragAlarmSlider(
     ) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val puckSizePx = with(density) { puckSize.toPx() }
+        val holdSlopPx = with(density) { 26.dp.toPx() }
         val maxOffsetPx = ((maxWidthPx - puckSizePx) / 2f).coerceAtLeast(1f)
         val thresholdPx = maxOffsetPx * 0.72f
 
@@ -612,8 +817,8 @@ private fun DualDragAlarmSlider(
                 .fillMaxWidth()
                 .height(railHeight)
                 .clip(CircleShape)
-                .background(colorScheme.primary.copy(alpha = 0.08f))
-                .border(BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.22f)), CircleShape),
+                .background(palette.railBg)
+                .border(BorderStroke(1.dp, palette.railBorder), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             // Directional glow inside rail while sliding
@@ -626,7 +831,7 @@ private fun DualDragAlarmSlider(
                                 brush = Brush.horizontalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        colorScheme.primary.copy(alpha = 0.34f * rightFraction),
+                                        palette.primary.copy(alpha = 0.34f * rightFraction),
                                     ),
                                     startX = size.width * 0.25f,
                                     endX = size.width,
@@ -636,7 +841,7 @@ private fun DualDragAlarmSlider(
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     colors = listOf(
-                                        colorScheme.tertiary.copy(alpha = 0.34f * leftFraction),
+                                        palette.tertiary.copy(alpha = 0.34f * leftFraction),
                                         Color.Transparent,
                                     ),
                                     startX = 0f,
@@ -647,7 +852,7 @@ private fun DualDragAlarmSlider(
                     },
             )
 
-            // Left & Right tappable anchors
+            // Left & Right anchors (single-tap enabled for Level 2; locked/slide-only for Level 3 Critical)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -655,7 +860,7 @@ private fun DualDragAlarmSlider(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Left anchor: Snooze (tap works immediately too)
+                // Left anchor: Snooze
                 Row(
                     modifier = Modifier
                         .heightIn(min = 50.dp)
@@ -663,10 +868,17 @@ private fun DualDragAlarmSlider(
                         .clickable(
                             role = Role.Button,
                             onClickLabel = snoozeContentDesc,
-                            onClick = { currentOnSnooze() },
+                            onClick = {
+                                if (!requiresHoldToUnlock) {
+                                    currentOnSnooze()
+                                } else if (isLocked) {
+                                    shakeTrigger++
+                                }
+                            },
                         )
                         .semantics { contentDescription = snoozeContentDesc }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .alpha(anchorAlpha)
                         .scale(1f + leftFraction * 0.14f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -674,17 +886,17 @@ private fun DualDragAlarmSlider(
                     Icon(
                         imageVector = Icons.Rounded.Snooze,
                         contentDescription = null,
-                        tint = colorScheme.tertiary,
+                        tint = palette.tertiary,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = stringResource(R.string.snooze_anchor_minutes, snoozeMinutes),
                         style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography),
-                        color = colorScheme.tertiary,
+                        color = palette.tertiary,
                     )
                 }
 
-                // Right anchor: Dismiss (tap works immediately too)
+                // Right anchor: Dismiss
                 Row(
                     modifier = Modifier
                         .heightIn(min = 50.dp)
@@ -692,10 +904,17 @@ private fun DualDragAlarmSlider(
                         .clickable(
                             role = Role.Button,
                             onClickLabel = dismissContentDesc,
-                            onClick = { currentOnDismiss() },
+                            onClick = {
+                                if (!requiresHoldToUnlock) {
+                                    currentOnDismiss()
+                                } else if (isLocked) {
+                                    shakeTrigger++
+                                }
+                            },
                         )
                         .semantics { contentDescription = dismissContentDesc }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .alpha(anchorAlpha)
                         .scale(1f + rightFraction * 0.14f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -703,19 +922,20 @@ private fun DualDragAlarmSlider(
                     Text(
                         text = stringResource(R.string.action_off_short),
                         style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography),
-                        color = colorScheme.primary,
+                        color = palette.anchorRight,
                     )
                     Icon(
                         imageVector = Icons.Rounded.NotificationsOff,
                         contentDescription = null,
-                        tint = colorScheme.primary,
+                        tint = palette.anchorRight,
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
 
-            // Subtle flanking chevrons that fade away while dragging
-            val chevronAlpha = (1f - dragFraction * 1.4f).coerceIn(0f, 1f) * 0.36f
+            // Subtle flanking chevrons that dim while locked and fade away while dragging
+            val baseChevronAlpha = if (requiresHoldToUnlock && isLocked) 0.14f else 0.36f
+            val chevronAlpha = (1f - dragFraction * 1.4f).coerceIn(0f, 1f) * baseChevronAlpha
             if (chevronAlpha > 0.01f) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -724,13 +944,13 @@ private fun DualDragAlarmSlider(
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
                         contentDescription = null,
-                        tint = colorScheme.onSurface.copy(alpha = chevronAlpha),
+                        tint = palette.onSurface.copy(alpha = chevronAlpha),
                         modifier = Modifier.size(18.dp),
                     )
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
-                        tint = colorScheme.onSurface.copy(alpha = chevronAlpha),
+                        tint = palette.onSurface.copy(alpha = chevronAlpha),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -740,79 +960,269 @@ private fun DualDragAlarmSlider(
         // Floating center draggable puck (70dp overhanging the 58dp rail; morphs circle -> rounded square)
         val puckCorner = (35f - dragFraction * 17f).dp
         val puckShape = RoundedCornerShape(puckCorner)
-        val puckBg = lerp(colorScheme.primary, colorScheme.tertiary, leftFraction)
-        val puckFg = lerp(colorScheme.onPrimary, colorScheme.onTertiary, leftFraction)
+        val basePuckBg by animateColorAsState(
+            targetValue = if (requiresHoldToUnlock && isLocked) palette.puckLockedBg else palette.puckUnlockedBg,
+            animationSpec = ExpressiveMotion.fastEffects(),
+            label = "puckBaseBg",
+        )
+        val basePuckFg by animateColorAsState(
+            targetValue = if (requiresHoldToUnlock && isLocked) palette.puckLockedFg else palette.puckUnlockedFg,
+            animationSpec = ExpressiveMotion.fastEffects(),
+            label = "puckBaseFg",
+        )
+        val puckBg = lerp(basePuckBg, palette.puckSnoozeBg, leftFraction)
+        val puckFg = lerp(basePuckFg, palette.puckSnoozeFg, leftFraction)
+        val holdCompressionScale = if (isHolding && isLocked) 0.94f + holdProgress * 0.05f else 1f
+        val effectiveScale = holdCompressionScale * unlockPopScale.value
 
+        // Non-translating pointer target at center prevents coordinate-feedback jitter while sliding
         Box(
             modifier = Modifier
-                .offset { IntOffset(currentOffset.roundToInt(), 0) }
                 .size(puckSize)
-                .shadow(elevation = 8.dp, shape = puckShape, clip = false)
-                .clip(puckShape)
-                .background(puckBg)
                 .semantics {
                     contentDescription = dragContentDesc
                     role = Role.Button
                 }
-                .pointerInput(maxOffsetPx, thresholdPx) {
-                    var dragPx = 0f
-                    var crossedThreshold = false
+                .pointerInput(instanceKey, requiresHoldToUnlock, maxOffsetPx, thresholdPx, holdSlopPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        scope.launch { offsetX.stop() }
 
-                    detectHorizontalDragGestures(
-                        onDragStart = {
+                        if (!requiresHoldToUnlock || !isLocked) {
+                            graceJob?.cancel()
+                            graceJob = null
+                            graceProgress = 0f
                             isDragging = true
-                            dragPx = offsetX.value
-                            crossedThreshold = abs(dragPx) >= thresholdPx
-                            scope.launch { offsetX.stop() }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragPx = (dragPx + dragAmount).coerceIn(-maxOffsetPx, maxOffsetPx)
-                            val nowCrossed = abs(dragPx) >= thresholdPx
-                            if (nowCrossed && !crossedThreshold) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            var dragPx = offsetX.value
+                            var crossedThreshold = abs(dragPx) >= thresholdPx
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    isDragging = false
+                                    when {
+                                        dragPx >= thresholdPx -> currentOnDismiss()
+                                        dragPx <= -thresholdPx -> currentOnSnooze()
+                                        else -> {
+                                            scope.launch {
+                                                offsetX.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = ExpressiveMotion.defaultSpatial(),
+                                                )
+                                            }
+                                            if (requiresHoldToUnlock && !isLocked) {
+                                                startUnlockGraceTimer()
+                                            }
+                                        }
+                                    }
+                                    break
+                                }
+                                val dx = change.positionChange().x
+                                if (dx != 0f) {
+                                    change.consume()
+                                    dragPx = (dragPx + dx).coerceIn(-maxOffsetPx, maxOffsetPx)
+                                    val nowCrossed = abs(dragPx) >= thresholdPx
+                                    if (nowCrossed && !crossedThreshold) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    crossedThreshold = nowCrossed
+                                    scope.launch { offsetX.snapTo(dragPx) }
+                                }
                             }
-                            crossedThreshold = nowCrossed
-                            scope.launch { offsetX.snapTo(dragPx) }
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            when {
-                                dragPx >= thresholdPx -> currentOnDismiss()
-                                dragPx <= -thresholdPx -> currentOnSnooze()
-                                else -> {
-                                    scope.launch {
-                                        offsetX.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = ExpressiveMotion.defaultSpatial(),
-                                        )
+                        } else {
+                            // Locked Level 3 puck: hold 1.5s to unlock, then slide seamlessly without lifting
+                            isHolding = true
+                            holdProgress = 0f
+                            val downPos = down.position
+                            var holdCancelledByMove = false
+
+                            holdJob?.cancel()
+                            holdJob = scope.launch {
+                                val startMs = System.currentTimeMillis()
+                                while (true) {
+                                    val elapsed = System.currentTimeMillis() - startMs
+                                    val p = (elapsed.toFloat() / CRITICAL_HOLD_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                                    holdProgress = p
+                                    if (p >= 1f) {
+                                        isHolding = false
+                                        isLocked = false
+                                        holdProgress = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        unlockTrigger++
+                                        break
+                                    }
+                                    delay(16L)
+                                }
+                            }
+
+                            var dragStarted = false
+                            var dragPx = 0f
+                            var crossedThreshold = false
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+                                if (!change.pressed) {
+                                    holdJob?.cancel()
+                                    holdJob = null
+                                    isHolding = false
+                                    holdProgress = 0f
+
+                                    if (isLocked) {
+                                        if (!holdCancelledByMove) {
+                                            shakeTrigger++
+                                        }
+                                    } else {
+                                        isDragging = false
+                                        when {
+                                            dragPx >= thresholdPx -> currentOnDismiss()
+                                            dragPx <= -thresholdPx -> currentOnSnooze()
+                                            else -> {
+                                                scope.launch {
+                                                    offsetX.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = ExpressiveMotion.defaultSpatial(),
+                                                    )
+                                                }
+                                                startUnlockGraceTimer()
+                                            }
+                                        }
+                                    }
+                                    break
+                                }
+
+                                if (isLocked) {
+                                    if (!holdCancelledByMove) {
+                                        val moved = (change.position - downPos).getDistance()
+                                        if (moved > holdSlopPx) {
+                                            holdCancelledByMove = true
+                                            holdJob?.cancel()
+                                            holdJob = null
+                                            isHolding = false
+                                            holdProgress = 0f
+                                            shakeTrigger++
+                                        }
+                                    }
+                                } else {
+                                    if (!dragStarted) {
+                                        dragStarted = true
+                                        isDragging = true
+                                        dragPx = offsetX.value
+                                        crossedThreshold = abs(dragPx) >= thresholdPx
+                                    }
+                                    val dx = change.positionChange().x
+                                    if (dx != 0f) {
+                                        change.consume()
+                                        dragPx = (dragPx + dx).coerceIn(-maxOffsetPx, maxOffsetPx)
+                                        val nowCrossed = abs(dragPx) >= thresholdPx
+                                        if (nowCrossed && !crossedThreshold) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        crossedThreshold = nowCrossed
+                                        scope.launch { offsetX.snapTo(dragPx) }
                                     }
                                 }
                             }
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            scope.launch {
-                                offsetX.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = ExpressiveMotion.defaultSpatial(),
-                                )
-                            }
-                        },
-                    )
+                        }
+                    }
+                }
+                .graphicsLayer {
+                    translationX = currentOffset + shakeOffsetPx.value
+                }
+                .drawBehind {
+                    val ringStrokePx = 3.5.dp.toPx()
+                    val ringOutsetPx = 5.5.dp.toPx()
+                    val arcSize = Size(size.width + ringOutsetPx * 2f, size.height + ringOutsetPx * 2f)
+                    val arcTopLeft = Offset(-ringOutsetPx, -ringOutsetPx)
+
+                    // Circular hold-to-unlock progress ring (1.5s)
+                    if (requiresHoldToUnlock && isHolding && isLocked) {
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.16f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = ringStrokePx, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = palette.onSurface,
+                            startAngle = -90f,
+                            sweepAngle = 360f * holdProgress,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = ringStrokePx, cap = StrokeCap.Round),
+                        )
+                    } else if (requiresHoldToUnlock && !isLocked && !isDragging && graceProgress > 0f) {
+                        // Subtle draining ring during 4s post-unlock grace window
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.10f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = palette.badgeText.copy(alpha = 0.72f),
+                            startAngle = -90f,
+                            sweepAngle = 360f * graceProgress,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
+
+                    // Expanding unlock burst ring
+                    val bp = burstProgress.value
+                    if (bp < 0.99f) {
+                        val burstRadius = (size.minDimension / 2f) * (1f + bp * 0.72f)
+                        drawCircle(
+                            color = palette.crestHighlight.copy(alpha = (1f - bp) * 0.85f),
+                            radius = burstRadius,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Alarm,
-                contentDescription = null,
-                tint = puckFg,
+            Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .fillMaxSize()
                     .graphicsLayer {
-                        rotationZ = if (isDragging) 0f else bellRotation
-                    },
-            )
+                        scaleX = effectiveScale
+                        scaleY = effectiveScale
+                    }
+                    .shadow(elevation = 8.dp, shape = puckShape, clip = false)
+                    .clip(puckShape)
+                    .background(puckBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                val puckIcon = when {
+                    requiresHoldToUnlock && isLocked -> Icons.Rounded.Lock
+                    requiresHoldToUnlock && showOpenLockIcon -> Icons.Rounded.LockOpen
+                    else -> Icons.Rounded.Alarm
+                }
+                val animateBell = puckIcon == Icons.Rounded.Alarm && !isDragging
+
+                Icon(
+                    imageVector = puckIcon,
+                    contentDescription = null,
+                    tint = puckFg,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .graphicsLayer {
+                            rotationZ = if (animateBell) bellRotation else 0f
+                        },
+                )
+            }
         }
     }
 }
@@ -821,10 +1231,9 @@ private fun DualDragAlarmSlider(
 private fun QuickSnoozeChipRow(
     options: List<Int>,
     selectedMinutes: Int,
+    palette: RingingPalette,
     onSelect: (Int) -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -839,25 +1248,17 @@ private fun QuickSnoozeChipRow(
                 label = "snoozeChipCorner",
             )
             val containerColor by animateColorAsState(
-                targetValue = if (selected) {
-                    colorScheme.tertiaryContainer
-                } else {
-                    colorScheme.primary.copy(alpha = 0.08f)
-                },
+                targetValue = if (selected) palette.chipSelectedBg else palette.chipUnselectedBg,
                 animationSpec = ExpressiveMotion.fastEffects(),
                 label = "snoozeChipBg",
             )
             val contentColor by animateColorAsState(
-                targetValue = if (selected) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariant,
+                targetValue = if (selected) palette.chipSelectedFg else palette.onSurfaceVariant,
                 animationSpec = ExpressiveMotion.fastEffects(),
                 label = "snoozeChipFg",
             )
             val borderColor by animateColorAsState(
-                targetValue = if (selected) {
-                    Color.Transparent
-                } else {
-                    colorScheme.primary.copy(alpha = 0.16f)
-                },
+                targetValue = if (selected) Color.Transparent else palette.chipUnselectedBorder,
                 animationSpec = ExpressiveMotion.fastEffects(),
                 label = "snoozeChipBorder",
             )
@@ -888,226 +1289,37 @@ private fun QuickSnoozeChipRow(
     }
 }
 
-@Composable
-private fun CriticalLevelRingingScreen(
-    alert: ActiveAlert,
-    onDismiss: () -> Unit,
-    onSnooze: () -> Unit,
-) {
-    val context = LocalContext.current
-    val transition = rememberInfiniteTransition(label = "criticalRingPulse")
-    val pulseScale by transition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulseScale",
-    )
-
-    val topColor = Color(0xFF4F090F)
-    val bottomColor = Color(0xFF140507)
-    val accentColor = Color(0xFFFF5449)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-            .systemBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = accentColor.copy(alpha = 0.22f),
-            ) {
-                Text(
-                    text = stringResource(R.string.ringing_critical_badge),
-                    color = Color(0xFFFFB4AB),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(156.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(144.dp)
-                            .scale(pulseScale)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.18f)),
-                    )
-                    Surface(
-                        modifier = Modifier.size(96.dp),
-                        shape = CircleShape,
-                        color = accentColor,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(46.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Text(
-                    text = ReminderFormatters.formatTime(context, alert.triggerAtEpochMillis),
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 54.sp,
-                        lineHeight = 60.sp,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    text = alert.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
-
-                if (alert.notes.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = alert.notes,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.78f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                HoldToDismissButton(
-                    accentColor = accentColor,
-                    onConfirmed = onDismiss,
-                )
-                Text(
-                    text = stringResource(R.string.hint_hold_to_dismiss),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.72f),
-                    textAlign = TextAlign.Center,
-                )
-
-                FilledTonalButton(
-                    onClick = onSnooze,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(28.dp),
-                ) {
-                    Icon(Icons.Rounded.Snooze, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.action_snooze_minutes, alert.snoozeDurationMinutes),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HoldToDismissButton(
-    accentColor: Color,
-    holdDurationMillis: Long = 1_500L,
-    onConfirmed: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    var progress by remember { mutableFloatStateOf(0f) }
-    var holding by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(68.dp)
-            .clip(RoundedCornerShape(34.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .pointerInput(onConfirmed) {
-                detectTapGestures(
-                    onPress = {
-                        holding = true
-                        var holdJob: Job? = null
-                        var completed = false
-                        holdJob = scope.launch {
-                            val start = System.currentTimeMillis()
-                            while (true) {
-                                val elapsed = System.currentTimeMillis() - start
-                                val p = (elapsed.toFloat() / holdDurationMillis.toFloat()).coerceIn(0f, 1f)
-                                progress = p
-                                if (p >= 1f) {
-                                    completed = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onConfirmed()
-                                    break
-                                }
-                                delay(16L)
-                            }
-                        }
-                        tryAwaitRelease()
-                        holding = false
-                        holdJob.cancel()
-                        if (!completed) {
-                            progress = 0f
-                        }
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .fillMaxWidth(fraction = progress.coerceAtLeast(if (holding) 0.04f else 0f))
-                .background(accentColor),
-        )
-
-        Text(
-            text = stringResource(R.string.action_hold_to_dismiss),
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
 @Preview(showBackground = true, widthDp = 392, heightDp = 852)
 @Composable
 private fun AlarmLevelRingingScreenPreview() {
     ReminderTheme(darkTheme = true, dynamicColor = false) {
-        AlarmLevelRingingScreen(
+        AlarmRingingScreen(
             alert = ActiveAlert(
                 reminderId = "preview-1",
                 instanceId = "preview-1:1",
                 title = "Take evening vitamins",
                 notes = "With a glass of water after lunch",
                 level = ReminderLevel.ALARM,
+                triggerAtEpochMillis = 1_765_719_000_000L,
+                snoozeDurationMinutes = 10,
+            ),
+            onDismiss = {},
+            onSnooze = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 392, heightDp = 852)
+@Composable
+private fun CriticalLevelRingingScreenPreview() {
+    ReminderTheme(darkTheme = true, dynamicColor = false) {
+        AlarmRingingScreen(
+            alert = ActiveAlert(
+                reminderId = "preview-2",
+                instanceId = "preview-2:1",
+                title = "Take evening medication",
+                notes = "Critical reminder — with a full glass of water before dinner",
+                level = ReminderLevel.CRITICAL,
                 triggerAtEpochMillis = 1_765_719_000_000L,
                 snoozeDurationMinutes = 10,
             ),

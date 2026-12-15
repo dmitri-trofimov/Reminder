@@ -164,6 +164,16 @@ class WearDataLayerClient(
         }.getOrElse { emptyList() }
     }
 
+    /**
+     * Returns true when a paired peer (e.g. phone) is actively reachable over nearby Bluetooth,
+     * distinguishing direct local connectivity from distant cloud-only links.
+     */
+    suspend fun hasNearbyConnectedPeer(): Boolean {
+        return runCatching {
+            nodeClient.connectedNodes.await().any { it.isNearby }
+        }.getOrDefault(false)
+    }
+
     fun decodeRingEvent(bytes: ByteArray): RingEventPayload? {
         return decodeRingEventJson(bytes.toString(Charsets.UTF_8))
     }

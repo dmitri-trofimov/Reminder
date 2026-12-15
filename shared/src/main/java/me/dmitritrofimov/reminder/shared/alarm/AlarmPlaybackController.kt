@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 import me.dmitritrofimov.reminder.shared.model.ReminderLevel
 
 /**
- * Plays alarm/siren audio and haptics for Level 2 ([ReminderLevel.ALARM]) and Level 3 ([ReminderLevel.CRITICAL]).
+ * Plays alarm audio and haptics for Level 2 ([ReminderLevel.ALARM]) and Level 3 ([ReminderLevel.CRITICAL]).
+ * Both levels use the standard system alarm ringtone (with synthesized chime fallback).
  * For Level 3, saves the original `STREAM_ALARM` volume once before boosting and always restores it on [stop].
  */
 class AlarmPlaybackController(
@@ -54,20 +55,25 @@ class AlarmPlaybackController(
     private var savedAlarmVolume: Int = -1
 
     @Synchronized
-    fun start(level: ReminderLevel) {
+    fun start(level: ReminderLevel, playAudio: Boolean = true) {
         stopAudioAndVibrationOnly()
-        requestAlarmAudioFocus()
 
         when (level) {
             ReminderLevel.GENTLE -> Unit
             ReminderLevel.ALARM -> {
                 startVibration(critical = false)
-                startStandardAlarmAudio()
+                if (playAudio) {
+                    requestAlarmAudioFocus()
+                    startStandardAlarmAudio()
+                }
             }
             ReminderLevel.CRITICAL -> {
-                boostAlarmVolumeIfNeeded()
                 startVibration(critical = true)
-                startCriticalSirenAudio()
+                if (playAudio) {
+                    requestAlarmAudioFocus()
+                    boostAlarmVolumeIfNeeded()
+                    startStandardAlarmAudio()
+                }
             }
         }
     }
@@ -160,14 +166,10 @@ class AlarmPlaybackController(
             if (started) return
         }
         // Fallback synthesized pleasant alarm chime if device has no default ringtone (e.g. Wear OS watch)
-        startSynthesizedLoop(critical = false)
+        startSynthesizedChimeLoop()
     }
 
-    private fun startCriticalSirenAudio() {
-        startSynthesizedLoop(critical = true)
-    }
-
-    private fun startSynthesizedLoop(critical: Boolean) {
+    private fun startSynthesizedChimeLoop() {
         sirenJob = scope.launch {
             val sampleRate = 24_000
             val minBuf = AudioTrack.getMinBufferSize(
@@ -198,11 +200,7 @@ class AlarmPlaybackController(
             try {
                 track.play()
                 while (isActive) {
-                    if (critical) {
-                        fillCriticalSirenChunk(buffer, sampleRate, totalSamples)
-                    } else {
-                        fillGentleAlarmChimeChunk(buffer, sampleRate, totalSamples)
-                    }
+                    fillGentleAlarmChimeChunk(buffer, sampleRate, totalSamples)
                     totalSamples += chunkSamples
                     val written = track.write(buffer, 0, buffer.size)
                     if (written < 0) break
@@ -217,31 +215,6 @@ class AlarmPlaybackController(
                     track.release()
                 }
             }
-        }
-    }
-
-    private fun fillCriticalSirenChunk(buffer: ShortArray, sampleRate: Int, startSample: Long) {
-        // Urgent alternating high-salience dual-tone siren with 3.5 s smooth ramp from 55% to 100%.
-        val rampSamples = sampleRate * 3.5
-        val cycleSeconds = 1.10
-        for (i in buffer.indices) {
-            val sampleIdx = startSample + i
-            val t = sampleIdx.toDouble() / sampleRate
-            val ramp = (0.55 + 0.45 * (sampleIdx / rampSamples).coerceIn(0.0, 1.0))
-            val phaseInCycle = t % cycleSeconds
-            val sampleValue = when {
-                phaseInCycle < 0.38 -> {
-                    val sweep = 880.0 + (phaseInCycle / 0.38) * 440.0 // 880 Hz -> 1320 Hz
-                    0.75 * sin(2.0 * PI * sweep * t) + 0.25 * sin(2.0 * PI * (sweep * 2.0) * t)
-                }
-                phaseInCycle < 0.46 -> 0.0
-                phaseInCycle < 0.84 -> {
-                    val sweep = 1320.0 - ((phaseInCycle - 0.46) / 0.38) * 440.0 // 1320 Hz -> 880 Hz
-                    0.75 * sin(2.0 * PI * sweep * t) + 0.25 * sin(2.0 * PI * (sweep * 2.0) * t)
-                }
-                else -> 0.0
-            }
-            buffer[i] = (sampleValue * ramp * Short.MAX_VALUE * 0.92).toInt().coerceIn(-32767, 32767).toShort()
         }
     }
 

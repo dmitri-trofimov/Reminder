@@ -48,7 +48,7 @@ class AlarmRingingService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            if (active.level == ReminderLevel.ALARM) {
+            if (active.level == ReminderLevel.ALARM || active.level == ReminderLevel.CRITICAL) {
                 val quietNotification = buildRingingNotification(active, silentOngoing = true)
                 startForegroundCompat(NOTIFICATION_ID_ONGOING, quietNotification)
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -68,9 +68,10 @@ class AlarmRingingService : Service() {
         acquireWakeLock()
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val isLevel2Test = alert.level == ReminderLevel.ALARM && alert.isTest
+        val isInAppTest = alert.isTest &&
+            (alert.level == ReminderLevel.ALARM || alert.level == ReminderLevel.CRITICAL)
 
-        if (isLevel2Test) {
+        if (isInAppTest) {
             // Test launched directly from the in-app sheet: open full-screen immediately on quiet channel (no heads-up banner)
             val quietNotification = buildRingingNotification(alert, silentOngoing = true)
             startForegroundCompat(NOTIFICATION_ID_ONGOING, quietNotification)
@@ -83,11 +84,12 @@ class AlarmRingingService : Service() {
 
         playback.start(alert.level)
 
-        // Google / Samsung Clock pattern for Level 2:
+        // Presentation pattern:
         // - Locked / screen off: system promotes fullScreenIntent automatically without a heads-up banner.
-        // - Unlocked in another app: system shows only the compact heads-up banner (tap opens full-screen and clears banner).
-        // - In-app test (or Level 3 Critical): open full-screen UI directly.
-        if (isLevel2Test || alert.level == ReminderLevel.CRITICAL) {
+        // - Unlocked in another app: Level 2 shows a compact heads-up banner (tapping opens full-screen and clears banner);
+        //   Level 3 opens full-screen directly and AlarmRingingActivity.onResume() immediately replaces the banner with the silent ongoing shade entry.
+        // - In-app test (Level 2 or 3): open full-screen directly on the quiet ongoing channel (zero heads-up banner).
+        if (isInAppTest || alert.level == ReminderLevel.CRITICAL) {
             runCatching {
                 startActivity(AlarmRingingActivity.createIntent(this, alert))
             }
@@ -102,8 +104,8 @@ class AlarmRingingService : Service() {
         silentOngoing: Boolean,
     ): android.app.Notification {
         val channelId = when {
-            alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
             silentOngoing -> ReminderNotificationChannels.CHANNEL_ALARM_ONGOING
+            alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
             else -> ReminderNotificationChannels.CHANNEL_ALARM
         }
 

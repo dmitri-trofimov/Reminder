@@ -9,8 +9,8 @@
     <string name="channel_alarm_desc">Full-screen ringing alarm reminders synchronized with your watch.</string>
     <string name="channel_alarm_ongoing_name">Active Alarm (Silent)</string>
     <string name="channel_alarm_ongoing_desc">Quiet notification shown in the shade while the full-screen alarm is already open.</string>
-    <string name="channel_critical_name">Critical Siren Reminders</string>
-    <string name="channel_critical_desc">Urgent high-volume siren reminders that bypass Do Not Disturb.</string>
+    <string name="channel_critical_name">Critical Reminders</string>
+    <string name="channel_critical_desc">Urgent high-volume alarm reminders that bypass Do Not Disturb.</string>
     <string name="channel_missed_name">Missed Reminders</string>
     <string name="channel_missed_desc">Notifications for alarms that timed out without being dismissed.</string>
 
@@ -37,8 +37,8 @@
     <string name="level_gentle_desc">Quiet notification following your phone and Do Not Disturb mode.</string>
     <string name="level_alarm_title">Level 2 · Alarm</string>
     <string name="level_alarm_desc">Rings on phone and vibrates on watch until you dismiss or snooze.</string>
-    <string name="level_critical_title">Level 3 · Critical Siren</string>
-    <string name="level_critical_desc">Bypasses Do Not Disturb at full volume with a loud siren and hold-to-dismiss.</string>
+    <string name="level_critical_title">Level 3 · Critical Alarm</string>
+    <string name="level_critical_desc">Bypasses Do Not Disturb at full volume with hold-to-unlock alarm dismissal.</string>
 
     <!-- Empty State -->
     <string name="empty_title">No reminders yet</string>
@@ -137,8 +137,11 @@
     <!-- Active Alert / Ringing Screen -->
     <string name="ringing_alarm_badge">ALARM REMINDER</string>
     <string name="ringing_alarm_short">ALARM</string>
-    <string name="ringing_critical_badge">CRITICAL SIREN</string>
+    <string name="ringing_critical_badge">CRITICAL</string>
     <string name="ringing_slide_or_tap_snooze_until">Slide or tap · Snooze until %1$s</string>
+    <string name="ringing_hold_to_unlock_snooze_until">Hold 1.5s to unlock · Snooze until %1$s</string>
+    <string name="ringing_holding_to_unlock">Keep holding to unlock… %1$s</string>
+    <string name="ringing_unlocked_slide_hint">Unlocked · Slide to snooze or dismiss</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_off_short">Off</string>
     <string name="action_done">Done</string>
@@ -146,10 +149,9 @@
     <string name="snooze_chip_plus_minutes">+%1$dm</string>
     <string name="snooze_anchor_minutes">%1$dm</string>
     <string name="cd_drag_alarm_handle">Slide left to snooze or right to dismiss</string>
+    <string name="cd_hold_to_unlock_alarm_handle">Hold for 1.5 seconds to unlock, then slide left to snooze or right to dismiss</string>
     <string name="cd_snooze_minutes">Snooze for %1$d minutes</string>
     <string name="cd_dismiss_alarm">Dismiss alarm</string>
-    <string name="action_hold_to_dismiss">Hold to dismiss</string>
-    <string name="hint_hold_to_dismiss">Press and hold for 1.5 seconds to silence the siren</string>
     <string name="missed_reminder_title">Missed reminder: %1$s</string>
     <string name="missed_reminder_body">Silenced automatically after 10 minutes.</string>
     <string name="ringing_notification_text">Tap to open · Synced with watch</string>

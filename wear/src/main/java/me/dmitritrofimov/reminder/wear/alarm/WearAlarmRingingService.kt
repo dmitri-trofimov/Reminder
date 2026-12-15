@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.dmitritrofimov.reminder.shared.alarm.ActiveAlert
 import me.dmitritrofimov.reminder.shared.alarm.ActiveAlertHolder
 import me.dmitritrofimov.reminder.shared.alarm.AlarmPlaybackController
@@ -39,6 +40,7 @@ class WearAlarmRingingService : Service() {
     private var playbackJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var screenWakeLock: PowerManager.WakeLock? = null
+    private var currentAlert: ActiveAlert? = null
     private val destroyed = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -47,19 +49,92 @@ class WearAlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SILENCE_HEADS_UP) {
+            val active = currentAlert
+            if (active == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (active.level == ReminderLevel.ALARM || active.level == ReminderLevel.CRITICAL) {
+                val quietNotification = buildRingingNotification(active, silentOngoing = true)
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID_ONGOING,
+                    quietNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(NOTIFICATION_ID_RINGING)
+            }
+            return START_NOT_STICKY
+        }
+
         val alert = intent?.let { extractAlert(it) } ?: ActiveAlertHolder.activeAlert.value
         if (alert == null) {
             stopSelf()
             return START_NOT_STICKY
         }
 
+        currentAlert = alert
         ActiveAlertHolder.setActive(alert)
         acquireWakeLock()
 
-        val channelId = if (alert.level == ReminderLevel.CRITICAL) {
-            ReminderNotificationChannels.CHANNEL_CRITICAL
+        val ringingIntent = WearRingingActivity.createIntent(this, alert)
+        val notification = buildRingingNotification(alert, silentOngoing = false)
+
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID_RINGING,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID_ONGOING)
+
+        val canFsi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            nm.canUseFullScreenIntent()
         } else {
-            ReminderNotificationChannels.CHANNEL_ALARM
+            true
+        }
+        Log.i(TAG, "Starting WearRingingActivity (canFsi=$canFsi)")
+        runCatching {
+            startActivity(ringingIntent)
+        }.onFailure { err ->
+            Log.w(TAG, "Direct startActivity(WearRingingActivity) blocked; relying on fullScreenIntent", err)
+        }
+
+        // Watch audio policy:
+        // - Level 2 (ALARM): vibration only (avoids phone+watch speaker echo).
+        // - Level 3 (CRITICAL): vibration only when phone is nearby over Bluetooth; play alarm sound on watch as a fallback when phone is disconnected.
+        playbackJob?.cancel()
+        playbackJob = serviceScope.launch(Dispatchers.IO) {
+            if (destroyed.get()) return@launch
+            val playAudio = if (alert.level == ReminderLevel.CRITICAL) {
+                val phoneNearby = withTimeoutOrNull(NEARBY_CHECK_TIMEOUT_MS) {
+                    WearAppGraph.get(applicationContext).wearClient.hasNearbyConnectedPeer()
+                } ?: false
+                Log.i(TAG, "Watch Critical playback: phoneNearby=$phoneNearby, playAudio=${!phoneNearby}")
+                !phoneNearby
+            } else {
+                false
+            }
+            if (!destroyed.get()) {
+                playback.start(alert.level, playAudio = playAudio)
+            }
+        }
+
+        scheduleSafetyTimeout(alert)
+        return START_NOT_STICKY
+    }
+
+    private fun buildRingingNotification(
+        alert: ActiveAlert,
+        silentOngoing: Boolean,
+    ): android.app.Notification {
+        val channelId = when {
+            silentOngoing -> ReminderNotificationChannels.CHANNEL_ALARM_ONGOING
+            alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
+            else -> ReminderNotificationChannels.CHANNEL_ALARM
         }
 
         val ringingIntent = WearRingingActivity.createIntent(this, alert)
@@ -97,17 +172,21 @@ class WearAlarmRingingService : Service() {
             .setContentTitle(alert.title)
             .setContentText(alert.notes.ifBlank { getString(R.string.ringing_notification_text) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (silentOngoing) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setLocalOnly(true)
-            .setFullScreenIntent(fullScreenIntent, true)
+            .setSilent(silentOngoing)
             .setContentIntent(fullScreenIntent)
             .addAction(
                 0,
                 getString(R.string.action_snooze_short, alert.snoozeDurationMinutes),
                 snoozeIntent,
             )
+
+        if (!silentOngoing) {
+            builder.setFullScreenIntent(fullScreenIntent, true)
+        }
 
         if (alert.level != ReminderLevel.CRITICAL) {
             val dismissIntent = WearAlertActionReceiver.createPendingIntent(
@@ -119,37 +198,7 @@ class WearAlarmRingingService : Service() {
             builder.addAction(0, getString(R.string.action_dismiss), dismissIntent)
         }
 
-        val notification = builder.build()
-
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID_RINGING,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        )
-
-        val canFsi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
-        } else {
-            true
-        }
-        Log.i(TAG, "Starting WearRingingActivity (canFsi=$canFsi)")
-        runCatching {
-            startActivity(ringingIntent)
-        }.onFailure { err ->
-            Log.w(TAG, "Direct startActivity(WearRingingActivity) blocked; relying on fullScreenIntent", err)
-        }
-
-        // Start audio & vibration off the main thread so RingingActivity renders immediately without MediaPlayer.prepare() stall
-        playbackJob?.cancel()
-        playbackJob = serviceScope.launch(Dispatchers.IO) {
-            if (!destroyed.get()) {
-                playback.start(alert.level)
-            }
-        }
-
-        scheduleSafetyTimeout(alert)
-        return START_NOT_STICKY
+        return builder.build()
     }
 
     private fun scheduleSafetyTimeout(alert: ActiveAlert) {
@@ -208,11 +257,15 @@ class WearAlarmRingingService : Service() {
     }
 
     override fun onDestroy() {
+        currentAlert = null
         destroyed.set(true)
         playbackJob?.cancel()
         timeoutJob?.cancel()
         playback.stop()
         releaseWakeLock()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID_RINGING)
+        nm.cancel(NOTIFICATION_ID_ONGOING)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -221,11 +274,20 @@ class WearAlarmRingingService : Service() {
 
     companion object {
         private const val TAG = "ReminderWearAlarm"
+        private const val ACTION_SILENCE_HEADS_UP = "me.dmitritrofimov.reminder.wear.ACTION_SILENCE_HEADS_UP"
         private const val NOTIFICATION_ID_RINGING = 2501
+        private const val NOTIFICATION_ID_ONGOING = 2502
         private const val REQ_FULL_SCREEN = 2510
         private const val REQ_DISMISS = 2511
         private const val REQ_SNOOZE = 2512
         private const val AUTO_TIMEOUT_MILLIS = 10L * 60L * 1000L
+        private const val NEARBY_CHECK_TIMEOUT_MS = 350L
+
+        fun createSilenceHeadsUpIntent(context: Context): Intent {
+            return Intent(context, WearAlarmRingingService::class.java).apply {
+                action = ACTION_SILENCE_HEADS_UP
+            }
+        }
 
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_INSTANCE_ID = "extra_instance_id"

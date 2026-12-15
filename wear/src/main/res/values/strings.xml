@@ -8,8 +8,8 @@
     <string name="channel_alarm_desc">Full-screen alarm reminders synced with phone.</string>
     <string name="channel_alarm_ongoing_name">Active Alarm (Silent)</string>
     <string name="channel_alarm_ongoing_desc">Quiet notification while the full-screen alarm is open.</string>
-    <string name="channel_critical_name">Critical Siren Reminders</string>
-    <string name="channel_critical_desc">High-priority siren reminders bypassing Do Not Disturb.</string>
+    <string name="channel_critical_name">Critical Reminders</string>
+    <string name="channel_critical_desc">High-priority alarm reminders bypassing Do Not Disturb.</string>
     <string name="channel_missed_name">Missed Reminders</string>
     <string name="channel_missed_desc">Timed-out reminders.</string>
 
@@ -30,9 +30,9 @@
     <string name="action_snooze_short">Snooze %1$dm</string>
     <string name="snooze_anchor_minutes">%1$dm</string>
     <string name="cd_drag_alarm_handle">Slide left to snooze or right to dismiss</string>
+    <string name="cd_hold_to_unlock_alarm_handle">Hold for 1.5 seconds to unlock, then slide left to snooze or right to dismiss</string>
     <string name="cd_snooze_minutes">Snooze for %1$d minutes</string>
     <string name="cd_dismiss_alarm">Dismiss alarm</string>
-    <string name="action_hold_dismiss">Hold to dismiss</string>
 
     <string name="level_gentle_short">Note</string>
     <string name="level_alarm_short">Alarm</string>
@@ -45,7 +45,7 @@
     <string name="recurrence_yearly">Yearly</string>
 
     <string name="ringing_alarm_badge">ALARM</string>
-    <string name="ringing_critical_badge">SIREN</string>
+    <string name="ringing_critical_badge">CRITICAL</string>
     <string name="ringing_notification_text">Tap to open</string>
     <string name="missed_reminder_title">Missed: %1$s</string>
     <string name="missed_reminder_body">Silenced after 10 min</string>
