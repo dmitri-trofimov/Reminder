@@ -140,15 +140,7 @@
 
     <!-- Active Alert / Ringing Screen -->
     <string name="ringing_snoozed_from">Snoozed from %1$s</string>
-    <string name="ringing_slide_or_tap_snooze_until">Slide or tap · Snooze until %1$s</string>
-    <string name="ringing_critical_slide_hint">Slide left (%1$s) · Slide right &amp; hold (Done)</string>
-    <string name="ringing_slide_right_done_hint">Slide right to Done</string>
-    <string name="ringing_slide_right_hold_hint">Slide to right edge &amp; hold</string>
-    <string name="ringing_release_done">Release to Done</string>
-    <string name="ringing_release_snooze">Release · Snooze +%1$dm (%2$s)</string>
-    <string name="ringing_snooze_until_short">Snooze until %1$s</string>
-    <string name="ringing_keep_holding_countdown">Keep holding… %1$s</string>
-    <string name="ringing_ready_release_done">Ready · Release to Done</string>
+    <string name="ringing_countdown_seconds">%1$ss</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_done">Done</string>
     <string name="action_snooze_minutes">Snooze %1$d min</string>

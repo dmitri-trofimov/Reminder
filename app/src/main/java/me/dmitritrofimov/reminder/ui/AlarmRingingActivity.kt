@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -45,7 +44,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
@@ -63,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -126,7 +123,6 @@ private data class RingingPalette(
     val tertiary: Color,
     val onSurface: Color,
     val onSurfaceVariant: Color,
-    val dockBg: Color,
     val railBg: Color,
     val railBorder: Color,
     val noteBar: Color,
@@ -140,21 +136,6 @@ private data class RingingPalette(
     val readyBg: Color,
     val readyFg: Color,
     val readyRailBg: Color,
-)
-
-private enum class SliderDirection {
-    IDLE,
-    LEFT,
-    RIGHT,
-}
-
-private data class SliderFeedbackState(
-    val direction: SliderDirection = SliderDirection.IDLE,
-    val crossedSnooze: Boolean = false,
-    val crossedDone: Boolean = false,
-    val isCountingDown: Boolean = false,
-    val remainingFraction: Float = 1f,
-    val isReadyToRelease: Boolean = false,
 )
 
 class AlarmRingingActivity : ComponentActivity() {
@@ -285,9 +266,8 @@ private fun rememberRingingPalette(isCritical: Boolean): RingingPalette {
                 tertiary = Color(0xFFFFB77C),
                 onSurface = Color(0xFFFFF2F0),
                 onSurfaceVariant = Color(0xFFDEC2BF),
-                dockBg = Color.White.copy(alpha = 0.035f),
-                railBg = Color(0xFFFF6E63).copy(alpha = 0.13f),
-                railBorder = Color(0xFFFF6E63).copy(alpha = 0.32f),
+                railBg = Color(0xFFFF6E63).copy(alpha = 0.14f),
+                railBorder = Color(0xFFFF6E63).copy(alpha = 0.34f),
                 noteBar = Color(0xFFFF6E63).copy(alpha = 0.42f),
                 snoozeChipBg = Color(0xFF522A16),
                 snoozeChipFg = Color(0xFFFFDCC2),
@@ -310,9 +290,8 @@ private fun rememberRingingPalette(isCritical: Boolean): RingingPalette {
                 tertiary = colorScheme.tertiary,
                 onSurface = colorScheme.onSurface,
                 onSurfaceVariant = colorScheme.onSurfaceVariant,
-                dockBg = Color.White.copy(alpha = 0.035f),
-                railBg = colorScheme.primary.copy(alpha = 0.10f),
-                railBorder = colorScheme.primary.copy(alpha = 0.25f),
+                railBg = colorScheme.primary.copy(alpha = 0.13f),
+                railBorder = colorScheme.primary.copy(alpha = 0.28f),
                 noteBar = colorScheme.primary.copy(alpha = 0.35f),
                 snoozeChipBg = colorScheme.tertiaryContainer,
                 snoozeChipFg = colorScheme.onTertiaryContainer,
@@ -341,26 +320,13 @@ private fun AlarmRingingScreen(
     val palette = rememberRingingPalette(isCritical = isCritical)
     val snoozeMinutes = alert.snoozeDurationMinutes.coerceIn(1, 120)
 
-    var nowMillis by remember(alert.instanceId) { mutableLongStateOf(System.currentTimeMillis()) }
     var actionSettled by remember(alert.instanceId) { mutableStateOf(false) }
-    var sliderFeedback by remember(alert.instanceId) { mutableStateOf(SliderFeedbackState()) }
-
-    LaunchedEffect(alert.instanceId) {
-        while (true) {
-            delay(15_000L)
-            nowMillis = System.currentTimeMillis()
-        }
-    }
 
     val dueTimeFormatted = remember(context, alert.triggerAtEpochMillis) {
         ReminderFormatters.formatTime(context, alert.triggerAtEpochMillis)
     }
     val snoozedFromFormatted = remember(context, alert.snoozedFromEpochMillis) {
         alert.snoozedFromEpochMillis?.let { ReminderFormatters.formatTime(context, it) }
-    }
-    val snoozeUntilMillis = nowMillis + snoozeMinutes * 60_000L
-    val snoozeUntilFormatted = remember(context, snoozeUntilMillis / 30_000L, snoozeMinutes) {
-        ReminderFormatters.formatTime(context, snoozeUntilMillis)
     }
 
     val safeDismiss: () -> Unit = {
@@ -585,74 +551,20 @@ private fun AlarmRingingScreen(
                 }
             }
 
-            // Elevated Floating Action Dock positioned ~2 cm higher for comfortable thumb reach
-            val dockShape = RoundedCornerShape(28.dp)
-            Column(
+            // Chunky single-pill Done/Snooze slider anchored 128dp above the navigation bar
+            // (matching the Android incoming-call thumb zone)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 116.dp)
-                    .clip(dockShape)
-                    .background(palette.dockBg)
-                    .border(BorderStroke(1.dp, palette.railBorder), dockShape)
-                    .padding(horizontal = 14.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(start = 28.dp, end = 28.dp, bottom = 128.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                val hintText = when {
-                    sliderFeedback.isReadyToRelease -> stringResource(R.string.ringing_ready_release_done)
-                    sliderFeedback.isCountingDown -> {
-                        val remSec = (sliderFeedback.remainingFraction * CRITICAL_HOLD_DURATION_MS / 1000f)
-                            .coerceAtLeast(0f)
-                        stringResource(
-                            R.string.ringing_keep_holding_countdown,
-                            String.format(Locale.US, "%.1fs", remSec),
-                        )
-                    }
-                    sliderFeedback.direction == SliderDirection.LEFT && sliderFeedback.crossedSnooze ->
-                        stringResource(R.string.ringing_release_snooze, snoozeMinutes, snoozeUntilFormatted)
-                    sliderFeedback.direction == SliderDirection.LEFT ->
-                        stringResource(R.string.ringing_snooze_until_short, snoozeUntilFormatted)
-                    sliderFeedback.direction == SliderDirection.RIGHT && !isCritical && sliderFeedback.crossedDone ->
-                        stringResource(R.string.ringing_release_done)
-                    sliderFeedback.direction == SliderDirection.RIGHT && !isCritical ->
-                        stringResource(R.string.ringing_slide_right_done_hint)
-                    sliderFeedback.direction == SliderDirection.RIGHT && isCritical ->
-                        stringResource(R.string.ringing_slide_right_hold_hint)
-                    isCritical ->
-                        stringResource(R.string.ringing_critical_slide_hint, snoozeUntilFormatted)
-                    else ->
-                        stringResource(R.string.ringing_slide_or_tap_snooze_until, snoozeUntilFormatted)
-                }
-
-                val hintColor by animateColorAsState(
-                    targetValue = when {
-                        sliderFeedback.isReadyToRelease -> palette.readyBg
-                        sliderFeedback.isCountingDown -> palette.onSurface
-                        sliderFeedback.direction == SliderDirection.LEFT -> palette.tertiary
-                        sliderFeedback.direction == SliderDirection.RIGHT -> palette.primaryBright
-                        else -> palette.onSurfaceVariant
-                    },
-                    animationSpec = ExpressiveMotion.fastEffects(),
-                    label = "ringingHintColor",
-                )
-
-                Text(
-                    text = hintText,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = hintColor,
-                    textAlign = TextAlign.Center,
-                )
-
                 DualDragAlarmSlider(
                     instanceKey = alert.instanceId,
                     snoozeMinutes = snoozeMinutes,
                     palette = palette,
                     isCritical = isCritical,
-                    onFeedbackChanged = { sliderFeedback = it },
                     onSnooze = safeSnooze,
                     onDismiss = safeDismiss,
                 )
@@ -667,7 +579,6 @@ private fun DualDragAlarmSlider(
     snoozeMinutes: Int,
     palette: RingingPalette,
     isCritical: Boolean,
-    onFeedbackChanged: (SliderFeedbackState) -> Unit,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -677,7 +588,6 @@ private fun DualDragAlarmSlider(
 
     val currentOnSnooze by rememberUpdatedState(onSnooze)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val currentOnFeedback by rememberUpdatedState(onFeedbackChanged)
 
     val offsetX = remember(instanceKey) { Animatable(0f) }
     var isDragging by remember(instanceKey) { mutableStateOf(false) }
@@ -713,8 +623,10 @@ private fun DualDragAlarmSlider(
         label = "bellRotation",
     )
 
-    val railHeight = 58.dp
-    val puckSize = 70.dp
+    val railHeight = 84.dp
+    val puckWidth = 88.dp
+    val puckHeight = 72.dp
+    val puckInset = 6.dp
 
     val snoozeContentDesc = stringResource(R.string.cd_snooze_minutes, snoozeMinutes)
     val dismissContentDesc = stringResource(R.string.cd_dismiss_alarm)
@@ -731,12 +643,13 @@ private fun DualDragAlarmSlider(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(puckSize),
+            .height(railHeight),
         contentAlignment = Alignment.Center,
     ) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
-        val puckSizePx = with(density) { puckSize.toPx() }
-        val maxOffsetPx = ((maxWidthPx - puckSizePx) / 2f).coerceAtLeast(1f)
+        val puckWidthPx = with(density) { puckWidth.toPx() }
+        val puckInsetPx = with(density) { puckInset.toPx() }
+        val maxOffsetPx = ((maxWidthPx - puckWidthPx) / 2f - puckInsetPx).coerceAtLeast(1f)
         val snoozeThresholdPx = maxOffsetPx * 0.72f
         val doneThresholdPx = if (isCritical) maxOffsetPx * 0.86f else maxOffsetPx * 0.72f
         val dirDeadzonePx = with(density) { 10.dp.toPx() }
@@ -754,30 +667,10 @@ private fun DualDragAlarmSlider(
             isReadyToRelease = false
         }
 
-        LaunchedEffect(currentOffset, isDragging, isCountingDown, remainingFraction, isReadyToRelease) {
-            val dir = when {
-                !isDragging && abs(currentOffset) < dirDeadzonePx -> SliderDirection.IDLE
-                currentOffset < -dirDeadzonePx -> SliderDirection.LEFT
-                currentOffset > dirDeadzonePx -> SliderDirection.RIGHT
-                else -> SliderDirection.IDLE
-            }
-            currentOnFeedback(
-                SliderFeedbackState(
-                    direction = dir,
-                    crossedSnooze = currentOffset <= -snoozeThresholdPx,
-                    crossedDone = currentOffset >= doneThresholdPx,
-                    isCountingDown = isCountingDown,
-                    remainingFraction = remainingFraction,
-                    isReadyToRelease = isReadyToRelease,
-                ),
-            )
-        }
-
-        // Translucent pill rail centered behind the floating puck
+        // Translucent chunky full-pill track enclosing the inset capsule puck
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(railHeight)
+                .fillMaxSize()
                 .clip(CircleShape)
                 .background(palette.railBg)
                 .border(BorderStroke(1.dp, palette.railBorder), CircleShape),
@@ -832,13 +725,13 @@ private fun DualDragAlarmSlider(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 56.dp)
                         .clip(CircleShape)
                         .then(
                             if (!isCritical) {
@@ -852,10 +745,10 @@ private fun DualDragAlarmSlider(
                             },
                         )
                         .semantics { contentDescription = snoozeContentDesc }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                        .scale(1f + leftFraction * 0.14f),
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .scale(1f + leftFraction * 0.12f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Snooze,
@@ -865,15 +758,17 @@ private fun DualDragAlarmSlider(
                     )
                     Text(
                         text = stringResource(R.string.snooze_chip_plus_minutes, snoozeMinutes),
-                        style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography)
-                            .copy(fontFeatureSettings = "tnum"),
+                        style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography).copy(
+                            fontSize = 15.sp,
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = palette.tertiary,
                     )
                 }
 
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 56.dp)
                         .clip(CircleShape)
                         .then(
                             if (!isCritical) {
@@ -887,14 +782,16 @@ private fun DualDragAlarmSlider(
                             },
                         )
                         .semantics { contentDescription = dismissContentDesc }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                        .scale(1f + rightFraction * 0.14f),
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .scale(1f + rightFraction * 0.12f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.action_done),
-                        style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography),
+                        style = ExpressiveTypography.labelLargeEmphasized(MaterialTheme.typography).copy(
+                            fontSize = 15.sp,
+                        ),
                         color = palette.primaryBright,
                     )
                     Icon(
@@ -907,11 +804,11 @@ private fun DualDragAlarmSlider(
             }
 
             // Subtle flanking chevrons that fade away while dragging
-            val chevronAlpha = (1f - dragFraction * 1.6f).coerceIn(0f, 1f) * 0.34f
+            val chevronAlpha = (1f - dragFraction * 1.6f).coerceIn(0f, 1f) * 0.32f
             if (chevronAlpha > 0.01f) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(86.dp),
+                    horizontalArrangement = Arrangement.spacedBy(102.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
@@ -929,9 +826,7 @@ private fun DualDragAlarmSlider(
             }
         }
 
-        // Floating center puck: Rounded Square (20dp) at rest -> Circle (35dp) toward rail edges
-        val puckCorner = (20f + dragFraction * 15f).dp
-        val puckShape = RoundedCornerShape(puckCorner)
+        // Inset horizontal capsule puck (88x72dp, 36dp radius concentric with 42dp outer pill)
         val puckBg = when {
             isReadyToRelease -> palette.readyBg
             leftFraction > 0.05f -> lerp(palette.puckDoneBg, palette.puckSnoozeBg, (leftFraction * 1.6f).coerceIn(0f, 1f))
@@ -945,7 +840,8 @@ private fun DualDragAlarmSlider(
 
         Box(
             modifier = Modifier
-                .size(puckSize)
+                .width(puckWidth)
+                .height(puckHeight)
                 .semantics {
                     contentDescription = dragContentDesc
                     role = Role.Button
@@ -1038,30 +934,46 @@ private fun DualDragAlarmSlider(
                 }
                 .shadow(
                     elevation = 10.dp,
-                    shape = puckShape,
+                    shape = CircleShape,
                     ambientColor = puckBg,
                     spotColor = puckBg,
                 )
-                .clip(puckShape)
+                .clip(CircleShape)
                 .background(puckBg),
             contentAlignment = Alignment.Center,
         ) {
-            val puckIcon = when {
-                isReadyToRelease -> Icons.Rounded.Check
-                currentOffset < -dirDeadzonePx -> Icons.Rounded.Snooze
-                currentOffset > dirDeadzonePx -> Icons.Rounded.Check
-                else -> Icons.Rounded.Alarm
+            if (isCountingDown) {
+                val remSec = (remainingFraction * CRITICAL_HOLD_DURATION_MS / 1000f)
+                    .coerceAtLeast(0f)
+                Text(
+                    text = stringResource(
+                        R.string.ringing_countdown_seconds,
+                        String.format(Locale.US, "%.1f", remSec),
+                    ),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = puckFg,
+                )
+            } else {
+                val puckIcon = when {
+                    isReadyToRelease -> Icons.Rounded.Check
+                    currentOffset < -dirDeadzonePx -> Icons.Rounded.Snooze
+                    currentOffset > dirDeadzonePx -> Icons.Rounded.Check
+                    else -> Icons.Rounded.Alarm
+                }
+                Icon(
+                    imageVector = puckIcon,
+                    contentDescription = null,
+                    tint = puckFg,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .graphicsLayer {
+                            rotationZ = if (!isDragging && abs(currentOffset) < 2f) bellRotation else 0f
+                        },
+                )
             }
-            Icon(
-                imageVector = puckIcon,
-                contentDescription = null,
-                tint = puckFg,
-                modifier = Modifier
-                    .size(28.dp)
-                    .graphicsLayer {
-                        rotationZ = if (!isDragging && abs(currentOffset) < 2f) bellRotation else 0f
-                    },
-            )
         }
     }
 }
