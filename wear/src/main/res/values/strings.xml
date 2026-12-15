@@ -2,14 +2,14 @@
 <resources>
     <string name="app_name">Reminder</string>
 
-    <string name="channel_gentle_name">Gentle Reminders</string>
-    <string name="channel_gentle_desc">Standard reminder notifications.</string>
-    <string name="channel_alarm_name">Alarm Reminders</string>
-    <string name="channel_alarm_desc">Full-screen alarm reminders synced with phone.</string>
+    <string name="channel_standard_name">Standard Reminders</string>
+    <string name="channel_standard_desc">Standard reminder notifications.</string>
+    <string name="channel_urgent_name">Urgent Reminders</string>
+    <string name="channel_urgent_desc">Full-screen alarm reminders synced with phone.</string>
     <string name="channel_alarm_ongoing_name">Active Alarm (Silent)</string>
     <string name="channel_alarm_ongoing_desc">Quiet notification while the full-screen alarm is open.</string>
     <string name="channel_critical_name">Critical Reminders</string>
-    <string name="channel_critical_desc">High-priority alarm reminders bypassing Do Not Disturb.</string>
+    <string name="channel_critical_desc">Critical max-volume alarm reminders bypassing Do Not Disturb.</string>
     <string name="channel_missed_name">Missed Reminders</string>
     <string name="channel_missed_desc">Timed-out reminders.</string>
 
@@ -43,9 +43,9 @@
     <string name="cd_drag_done_orb">Drag out to mark reminder done</string>
     <string name="cd_drag_critical_done_orb">Drag out and hold to mark reminder done</string>
 
-    <string name="level_gentle_short">Note</string>
-    <string name="level_alarm_short">Alarm</string>
-    <string name="level_critical_short">Siren</string>
+    <string name="level_standard_short">Standard</string>
+    <string name="level_urgent_short">Urgent</string>
+    <string name="level_critical_short">Critical</string>
 
     <string name="recurrence_none">Once</string>
     <string name="recurrence_daily">Daily</string>

@@ -211,7 +211,7 @@ class WearRingingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val level = ActiveAlertHolder.activeAlert.value?.level
-        if (level == ReminderLevel.ALARM || level == ReminderLevel.CRITICAL) {
+        if (level == ReminderLevel.URGENT || level == ReminderLevel.CRITICAL) {
             runCatching {
                 startService(WearAlarmRingingService.createSilenceHeadsUpIntent(this))
             }

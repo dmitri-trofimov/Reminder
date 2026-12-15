@@ -67,10 +67,10 @@ class WearAppGraph(private val appContext: Context) {
         )
         ReminderNotificationChannels.ensureCreated(
             context = appContext,
-            gentleName = appContext.getString(R.string.channel_gentle_name),
-            gentleDesc = appContext.getString(R.string.channel_gentle_desc),
-            alarmName = appContext.getString(R.string.channel_alarm_name),
-            alarmDesc = appContext.getString(R.string.channel_alarm_desc),
+            standardName = appContext.getString(R.string.channel_standard_name),
+            standardDesc = appContext.getString(R.string.channel_standard_desc),
+            urgentName = appContext.getString(R.string.channel_urgent_name),
+            urgentDesc = appContext.getString(R.string.channel_urgent_desc),
             alarmOngoingName = appContext.getString(R.string.channel_alarm_ongoing_name),
             alarmOngoingDesc = appContext.getString(R.string.channel_alarm_ongoing_desc),
             criticalName = appContext.getString(R.string.channel_critical_name),

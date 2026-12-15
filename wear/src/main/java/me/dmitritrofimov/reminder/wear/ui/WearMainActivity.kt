@@ -325,13 +325,13 @@ private fun WearReminderCard(
     val context = LocalContext.current
     val displayAt = reminder.snoozedUntilEpochMillis ?: reminder.triggerAtEpochMillis
     val levelIcon = when (reminder.level) {
-        ReminderLevel.GENTLE -> Icons.Rounded.Notifications
-        ReminderLevel.ALARM -> Icons.Rounded.Alarm
+        ReminderLevel.STANDARD -> Icons.Rounded.Notifications
+        ReminderLevel.URGENT -> Icons.Rounded.Alarm
         ReminderLevel.CRITICAL -> Icons.Rounded.Warning
     }
     val levelTint = when (reminder.level) {
-        ReminderLevel.GENTLE -> MaterialTheme.colorScheme.secondary
-        ReminderLevel.ALARM -> MaterialTheme.colorScheme.primary
+        ReminderLevel.STANDARD -> MaterialTheme.colorScheme.secondary
+        ReminderLevel.URGENT -> MaterialTheme.colorScheme.primary
         ReminderLevel.CRITICAL -> MaterialTheme.colorScheme.error
     }
 
@@ -489,8 +489,8 @@ private fun formatWearDate(epochMillis: Long): String {
 
 private fun formatWearLevel(context: Context, level: ReminderLevel): String {
     return when (level) {
-        ReminderLevel.GENTLE -> context.getString(R.string.level_gentle_short)
-        ReminderLevel.ALARM -> context.getString(R.string.level_alarm_short)
+        ReminderLevel.STANDARD -> context.getString(R.string.level_standard_short)
+        ReminderLevel.URGENT -> context.getString(R.string.level_urgent_short)
         ReminderLevel.CRITICAL -> context.getString(R.string.level_critical_short)
     }
 }

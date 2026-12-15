@@ -55,7 +55,7 @@ class WearAlarmRingingService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            if (active.level == ReminderLevel.ALARM || active.level == ReminderLevel.CRITICAL) {
+            if (active.level == ReminderLevel.URGENT || active.level == ReminderLevel.CRITICAL) {
                 val quietNotification = buildRingingNotification(active, silentOngoing = true)
                 ServiceCompat.startForeground(
                     this,
@@ -105,7 +105,7 @@ class WearAlarmRingingService : Service() {
 
         // Watch audio policy:
         // - Silent preview: skip all audio and vibration.
-        // - Level 2 (ALARM): vibration only (avoids phone+watch speaker echo).
+        // - Level 2 (URGENT): vibration only (avoids phone+watch speaker echo).
         // - Level 3 (CRITICAL): vibration only when phone is nearby over Bluetooth; play alarm sound on watch as a fallback when phone is disconnected.
         playbackJob?.cancel()
         if (alert.silent) {
@@ -139,7 +139,7 @@ class WearAlarmRingingService : Service() {
         val channelId = when {
             silentOngoing -> ReminderNotificationChannels.CHANNEL_ALARM_ONGOING
             alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
-            else -> ReminderNotificationChannels.CHANNEL_ALARM
+            else -> ReminderNotificationChannels.CHANNEL_URGENT
         }
 
         val ringingIntent = WearRingingActivity.createIntent(this, alert)
@@ -325,7 +325,7 @@ class WearAlarmRingingService : Service() {
             val instanceId = intent.getStringExtra(EXTRA_INSTANCE_ID) ?: return null
             val title = intent.getStringExtra(EXTRA_TITLE) ?: return null
             val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty()
-            val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.ALARM
+            val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.URGENT
             val triggerAt = intent.getLongExtra(EXTRA_TRIGGER_AT, System.currentTimeMillis())
             val snoozeMin = intent.getIntExtra(EXTRA_SNOOZE_MIN, Reminder.DEFAULT_SNOOZE_MINUTES)
             val snoozedFrom = if (intent.hasExtra(EXTRA_SNOOZED_FROM)) {

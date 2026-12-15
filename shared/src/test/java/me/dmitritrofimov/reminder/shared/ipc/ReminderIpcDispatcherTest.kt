@@ -50,7 +50,7 @@ class ReminderIpcDispatcherTest {
         // 3. List with level filter
         val listRes = dispatcher.dispatch(
             ReminderIpcContract.METHOD_LIST,
-            """{"activeOnly":true,"level":"siren"}""",
+            """{"activeOnly":true,"level":"critical"}""",
         )
         assertTrue(listRes.ok)
         val listed = json.decodeFromString(ListRemindersResponse.serializer(), listRes.dataJson!!).reminders
@@ -60,12 +60,12 @@ class ReminderIpcDispatcherTest {
         // 4. Update title and level
         val updateRes = dispatcher.dispatch(
             ReminderIpcContract.METHOD_UPDATE,
-            """{"id":"${created.id}","title":"Pay utility bills","level":"ALARM"}""",
+            """{"id":"${created.id}","title":"Pay utility bills","level":"URGENT"}""",
         )
         assertTrue(updateRes.ok)
         val updated = json.decodeFromString(SingleReminderResponse.serializer(), updateRes.dataJson!!).reminder
         assertEquals("Pay utility bills", updated.title)
-        assertEquals(ReminderLevel.ALARM, updated.level)
+        assertEquals(ReminderLevel.URGENT, updated.level)
         assertEquals("Before noon", updated.notes) // preserved!
 
         // 5. Delete
@@ -102,5 +102,20 @@ class ReminderIpcDispatcherTest {
         assertFalse(missingTime.ok)
         assertEquals(ReminderIpcContract.ERR_INVALID_ARGUMENT, missingTime.errorCode)
         assertNotNull(missingTime.errorMessage)
+    }
+
+    @Test
+    fun parseFlexibleSupportsStandardUrgentCriticalAndTierAliases() {
+        assertEquals(ReminderLevel.STANDARD, ReminderLevel.parseFlexible("standard"))
+        assertEquals(ReminderLevel.STANDARD, ReminderLevel.parseFlexible("notification"))
+        assertEquals(ReminderLevel.STANDARD, ReminderLevel.parseFlexible("1"))
+
+        assertEquals(ReminderLevel.URGENT, ReminderLevel.parseFlexible("urgent"))
+        assertEquals(ReminderLevel.URGENT, ReminderLevel.parseFlexible("alarm"))
+        assertEquals(ReminderLevel.URGENT, ReminderLevel.parseFlexible("2"))
+
+        assertEquals(ReminderLevel.CRITICAL, ReminderLevel.parseFlexible("critical"))
+        assertEquals(ReminderLevel.CRITICAL, ReminderLevel.parseFlexible("high"))
+        assertEquals(ReminderLevel.CRITICAL, ReminderLevel.parseFlexible("3"))
     }
 }

@@ -67,7 +67,7 @@ class ReminderRepository(
     suspend fun create(
         title: String,
         triggerAtEpochMillis: Long,
-        level: ReminderLevel = ReminderLevel.ALARM,
+        level: ReminderLevel = ReminderLevel.URGENT,
         recurrence: RecurrenceRule = RecurrenceRule(),
         notes: String = "",
         snoozeDurationMinutes: Int = Reminder.DEFAULT_SNOOZE_MINUTES,

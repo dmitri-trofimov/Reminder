@@ -35,7 +35,7 @@ data class RingEventPayload(
     val instanceId: String = "",
     val title: String = "",
     val notes: String = "",
-    val level: ReminderLevel = ReminderLevel.ALARM,
+    val level: ReminderLevel = ReminderLevel.URGENT,
     val triggerAtEpochMillis: Long = 0L,
     val snoozedUntilEpochMillis: Long? = null,
     val snoozedFromEpochMillis: Long? = null,

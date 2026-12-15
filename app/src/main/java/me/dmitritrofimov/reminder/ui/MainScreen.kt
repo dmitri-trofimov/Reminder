@@ -84,8 +84,8 @@ import me.dmitritrofimov.reminder.ui.theme.ExpressiveTypography
 enum class ReminderFilter {
     ALL,
     ACTIVE,
-    GENTLE,
-    ALARM,
+    STANDARD,
+    URGENT,
     CRITICAL,
 }
 
@@ -121,8 +121,8 @@ fun MainScreen(
         when (filter) {
             ReminderFilter.ALL -> reminders
             ReminderFilter.ACTIVE -> reminders.filter { it.enabled }
-            ReminderFilter.GENTLE -> reminders.filter { it.level == ReminderLevel.GENTLE }
-            ReminderFilter.ALARM -> reminders.filter { it.level == ReminderLevel.ALARM }
+            ReminderFilter.STANDARD -> reminders.filter { it.level == ReminderLevel.STANDARD }
+            ReminderFilter.URGENT -> reminders.filter { it.level == ReminderLevel.URGENT }
             ReminderFilter.CRITICAL -> reminders.filter { it.level == ReminderLevel.CRITICAL }
         }
     }
@@ -260,8 +260,8 @@ fun MainScreen(
                         val chips = listOf(
                             ReminderFilter.ALL to R.string.filter_all,
                             ReminderFilter.ACTIVE to R.string.filter_active,
-                            ReminderFilter.GENTLE to R.string.filter_gentle,
-                            ReminderFilter.ALARM to R.string.filter_alarm,
+                            ReminderFilter.STANDARD to R.string.filter_standard,
+                            ReminderFilter.URGENT to R.string.filter_urgent,
                             ReminderFilter.CRITICAL to R.string.filter_critical,
                         )
                         for ((f, labelRes) in chips) {
@@ -535,27 +535,27 @@ private fun LevelBadge(level: ReminderLevel, enabled: Boolean) {
             MaterialTheme.colorScheme.surfaceContainerHigh,
             MaterialTheme.colorScheme.onSurfaceVariant,
             when (level) {
-                ReminderLevel.GENTLE -> Icons.Rounded.Notifications
-                ReminderLevel.ALARM -> Icons.Rounded.Alarm
+                ReminderLevel.STANDARD -> Icons.Rounded.Notifications
+                ReminderLevel.URGENT -> Icons.Rounded.Alarm
                 ReminderLevel.CRITICAL -> Icons.Rounded.Warning
             },
             when (level) {
-                ReminderLevel.GENTLE -> R.string.level_gentle_short
-                ReminderLevel.ALARM -> R.string.level_alarm_short
+                ReminderLevel.STANDARD -> R.string.level_standard_short
+                ReminderLevel.URGENT -> R.string.level_urgent_short
                 ReminderLevel.CRITICAL -> R.string.level_critical_short
             },
         )
-        level == ReminderLevel.GENTLE -> Quad(
+        level == ReminderLevel.STANDARD -> Quad(
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
             Icons.Rounded.Notifications,
-            R.string.level_gentle_short,
+            R.string.level_standard_short,
         )
-        level == ReminderLevel.ALARM -> Quad(
+        level == ReminderLevel.URGENT -> Quad(
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
             Icons.Rounded.Alarm,
-            R.string.level_alarm_short,
+            R.string.level_urgent_short,
         )
         else -> Quad(
             MaterialTheme.colorScheme.errorContainer,

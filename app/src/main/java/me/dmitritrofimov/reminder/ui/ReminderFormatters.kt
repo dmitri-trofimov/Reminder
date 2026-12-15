@@ -60,8 +60,8 @@ object ReminderFormatters {
 
     fun levelShortName(context: Context, level: ReminderLevel): String {
         return when (level) {
-            ReminderLevel.GENTLE -> context.getString(R.string.level_gentle_short)
-            ReminderLevel.ALARM -> context.getString(R.string.level_alarm_short)
+            ReminderLevel.STANDARD -> context.getString(R.string.level_standard_short)
+            ReminderLevel.URGENT -> context.getString(R.string.level_urgent_short)
             ReminderLevel.CRITICAL -> context.getString(R.string.level_critical_short)
         }
     }

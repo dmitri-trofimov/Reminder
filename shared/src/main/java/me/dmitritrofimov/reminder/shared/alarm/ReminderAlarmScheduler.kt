@@ -52,7 +52,7 @@ class ReminderAlarmScheduler(
 
         try {
             when (nextReminder.level) {
-                ReminderLevel.ALARM, ReminderLevel.CRITICAL -> {
+                ReminderLevel.URGENT, ReminderLevel.CRITICAL -> {
                     if (canScheduleExactAlarms()) {
                         val showIntent = PendingIntent.getActivity(
                             context,
@@ -67,7 +67,7 @@ class ReminderAlarmScheduler(
                     }
                 }
 
-                ReminderLevel.GENTLE -> {
+                ReminderLevel.STANDARD -> {
                     if (canScheduleExactAlarms()) {
                         alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, triggerPendingIntent)
                     } else {

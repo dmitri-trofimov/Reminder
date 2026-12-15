@@ -202,7 +202,7 @@ class AlarmRingingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val level = ActiveAlertHolder.activeAlert.value?.level
-        if (level == ReminderLevel.ALARM || level == ReminderLevel.CRITICAL) {
+        if (level == ReminderLevel.URGENT || level == ReminderLevel.CRITICAL) {
             runCatching {
                 startService(AlarmRingingService.createSilenceHeadsUpIntent(this))
             }
@@ -988,7 +988,7 @@ private fun AlarmRingingScreenPreview() {
                 instanceId = "preview-alarm:1",
                 title = "Pick up parcel from Omniva",
                 notes = "Locker at Pirita Selver (left entrance)\nDoor code: 482 910 · Bring ID",
-                level = ReminderLevel.ALARM,
+                level = ReminderLevel.URGENT,
                 triggerAtEpochMillis = System.currentTimeMillis(),
                 snoozeDurationMinutes = 15,
                 isTest = true,

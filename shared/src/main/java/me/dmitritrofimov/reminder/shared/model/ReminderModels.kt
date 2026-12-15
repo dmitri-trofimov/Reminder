@@ -4,8 +4,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class ReminderLevel(val tier: Int) {
-    GENTLE(1),
-    ALARM(2),
+    STANDARD(1),
+    URGENT(2),
     CRITICAL(3),
     ;
 
@@ -13,9 +13,9 @@ enum class ReminderLevel(val tier: Int) {
         fun parseFlexible(raw: String?): ReminderLevel? {
             if (raw.isNullOrBlank()) return null
             return when (raw.trim().uppercase()) {
-                "1", "GENTLE", "NOTIFICATION", "LOW", "SOFT" -> GENTLE
-                "2", "ALARM", "RING", "MEDIUM", "NORMAL" -> ALARM
-                "3", "CRITICAL", "SIREN", "URGENT", "HIGH", "HARD" -> CRITICAL
+                "1", "STANDARD", "NOTIFICATION", "LOW" -> STANDARD
+                "2", "URGENT", "ALARM", "MEDIUM" -> URGENT
+                "3", "CRITICAL", "HIGH" -> CRITICAL
                 else -> null
             }
         }
@@ -76,7 +76,7 @@ data class Reminder(
     val title: String,
     val notes: String = "",
     val triggerAtEpochMillis: Long,
-    val level: ReminderLevel = ReminderLevel.ALARM,
+    val level: ReminderLevel = ReminderLevel.URGENT,
     val recurrence: RecurrenceRule = RecurrenceRule(),
     val enabled: Boolean = true,
     val snoozedUntilEpochMillis: Long? = null,

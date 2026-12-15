@@ -88,7 +88,7 @@ class ReminderIpcDispatcher(
             ReminderLevel.parseFlexible(req.level)
                 ?: throw IllegalArgumentException("Invalid reminder level: ${req.level}")
         } else {
-            ReminderLevel.ALARM
+            ReminderLevel.URGENT
         }
         val created = repository.create(
             title = req.title,

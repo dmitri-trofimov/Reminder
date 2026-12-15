@@ -16,8 +16,8 @@ import me.dmitritrofimov.reminder.shared.sync.RingEventType
 import me.dmitritrofimov.reminder.shared.sync.WearDataLayerClient
 
 interface ReminderPlatformBridge {
-    fun showGentleNotification(alert: ActiveAlert)
-    fun cancelGentleNotification(reminderId: String)
+    fun showStandardNotification(alert: ActiveAlert)
+    fun cancelStandardNotification(reminderId: String)
     fun startRingingService(alert: ActiveAlert)
     fun stopRingingService()
 }
@@ -89,8 +89,8 @@ class ReminderCoordinator(
             )
             if (ActiveAlertHolder.isSettled(alert.instanceId)) continue
 
-            if (reminder.level == ReminderLevel.GENTLE) {
-                platformBridge.showGentleNotification(alert)
+            if (reminder.level == ReminderLevel.STANDARD) {
+                platformBridge.showStandardNotification(alert)
                 sendStartEventAsync(alert)
             } else if (topRingingAlert == null || alert.level.tier > topRingingAlert.level.tier) {
                 topRingingAlert = alert
@@ -124,8 +124,8 @@ class ReminderCoordinator(
             isTest = true,
             silent = silent,
         )
-        if (level == ReminderLevel.GENTLE) {
-            platformBridge.showGentleNotification(alert)
+        if (level == ReminderLevel.STANDARD) {
+            platformBridge.showStandardNotification(alert)
         } else {
             ActiveAlertHolder.setActive(alert)
             platformBridge.startRingingService(alert)
@@ -144,7 +144,7 @@ class ReminderCoordinator(
         ActiveAlertHolder.markSettled(instanceId)
         ActiveAlertHolder.clearIfMatches(instanceId = instanceId, reminderId = reminderId)
         platformBridge.stopRingingService()
-        platformBridge.cancelGentleNotification(reminderId)
+        platformBridge.cancelStandardNotification(reminderId)
 
         if (!isTest) {
             repository.dismiss(id = reminderId, firedAtEpochMillis = firedAtEpochMillis, notifySync = true)
@@ -171,7 +171,7 @@ class ReminderCoordinator(
         ActiveAlertHolder.markSettled(instanceId)
         ActiveAlertHolder.clearIfMatches(instanceId = instanceId, reminderId = reminderId)
         platformBridge.stopRingingService()
-        platformBridge.cancelGentleNotification(reminderId)
+        platformBridge.cancelStandardNotification(reminderId)
 
         var snoozedUntil: Long? = null
         if (!isTest) {
@@ -233,8 +233,8 @@ class ReminderCoordinator(
                     isTest = isTest,
                     silent = event.silent,
                 )
-                if (event.level == ReminderLevel.GENTLE) {
-                    platformBridge.showGentleNotification(alert)
+                if (event.level == ReminderLevel.STANDARD) {
+                    platformBridge.showStandardNotification(alert)
                 } else {
                     ActiveAlertHolder.setActive(alert)
                     platformBridge.startRingingService(alert)
@@ -257,7 +257,7 @@ class ReminderCoordinator(
                 if (cleared) {
                     platformBridge.stopRingingService()
                 }
-                platformBridge.cancelGentleNotification(event.reminderId)
+                platformBridge.cancelStandardNotification(event.reminderId)
                 if (!alreadySettled && !event.reminderId.startsWith("test-")) {
                     repository.dismiss(
                         id = event.reminderId,
@@ -284,7 +284,7 @@ class ReminderCoordinator(
                 if (cleared) {
                     platformBridge.stopRingingService()
                 }
-                platformBridge.cancelGentleNotification(event.reminderId)
+                platformBridge.cancelStandardNotification(event.reminderId)
                 if (!alreadySettled && !event.reminderId.startsWith("test-")) {
                     repository.snooze(
                         id = event.reminderId,

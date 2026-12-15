@@ -14,7 +14,7 @@ class WearSyncProtocolTest {
             type = RingEventType.START,
             reminderId = "test-critical",
             instanceId = "test-critical:12345",
-            title = "Test critical siren",
+            title = "Test critical reminder",
             notes = "Silent preview",
             level = ReminderLevel.CRITICAL,
             triggerAtEpochMillis = 12345L,
@@ -31,7 +31,7 @@ class WearSyncProtocolTest {
 
     @Test
     fun ringEventDefaultsSilentToFalseWhenOmitted() {
-        val legacyJson = """{"type":"START","reminderId":"test-alarm","instanceId":"test-alarm:1","level":"ALARM"}"""
+        val legacyJson = """{"type":"START","reminderId":"test-urgent","instanceId":"test-urgent:1","level":"URGENT"}"""
         val decoded = WearDataLayerClient.DefaultJson.decodeFromString(RingEventPayload.serializer(), legacyJson)
 
         assertFalse(decoded.silent)

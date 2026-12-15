@@ -182,8 +182,8 @@ class MainActivity : ComponentActivity() {
                             testSheetSilent = null
                             scope.launch {
                                 val title = when (level) {
-                                    ReminderLevel.GENTLE -> getString(R.string.test_gentle_sample)
-                                    ReminderLevel.ALARM -> getString(R.string.test_alarm_sample)
+                                    ReminderLevel.STANDARD -> getString(R.string.test_standard_sample)
+                                    ReminderLevel.URGENT -> getString(R.string.test_urgent_sample)
                                     ReminderLevel.CRITICAL -> getString(R.string.test_critical_sample)
                                 }
                                 graph.coordinator.triggerTestAlert(

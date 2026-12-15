@@ -47,7 +47,7 @@ class AlarmPlaybackController(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaPlayer: MediaPlayer? = null
-    private var sirenJob: Job? = null
+    private var chimeJob: Job? = null
     private var focusRequest: AudioFocusRequest? = null
 
     private val volumeBoosted = AtomicBoolean(false)
@@ -59,8 +59,8 @@ class AlarmPlaybackController(
         stopAudioAndVibrationOnly()
 
         when (level) {
-            ReminderLevel.GENTLE -> Unit
-            ReminderLevel.ALARM -> {
+            ReminderLevel.STANDARD -> Unit
+            ReminderLevel.URGENT -> {
                 startVibration(critical = false)
                 if (playAudio) {
                     requestAlarmAudioFocus()
@@ -86,8 +86,8 @@ class AlarmPlaybackController(
     }
 
     private fun stopAudioAndVibrationOnly() {
-        sirenJob?.cancel()
-        sirenJob = null
+        chimeJob?.cancel()
+        chimeJob = null
 
         mediaPlayer?.let { mp ->
             runCatching {
@@ -170,7 +170,7 @@ class AlarmPlaybackController(
     }
 
     private fun startSynthesizedChimeLoop() {
-        sirenJob = scope.launch {
+        chimeJob = scope.launch {
             val sampleRate = 24_000
             val minBuf = AudioTrack.getMinBufferSize(
                 sampleRate,

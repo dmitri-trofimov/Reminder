@@ -40,7 +40,7 @@ class ReminderRepositoryTest {
         val created = repo.create(
             title = "Take vitamins",
             triggerAtEpochMillis = baseTime,
-            level = ReminderLevel.ALARM,
+            level = ReminderLevel.URGENT,
             recurrence = RecurrenceRule(RecurrenceFrequency.DAILY),
             snoozeDurationMinutes = 10,
         )
@@ -94,7 +94,7 @@ class ReminderRepositoryTest {
         val item = repoPhone.create(
             title = "Call bank",
             triggerAtEpochMillis = baseTime + 3_600_000L,
-            level = ReminderLevel.ALARM,
+            level = ReminderLevel.URGENT,
         )
         // Sync initial snapshot Phone -> Watch
         assertTrue(repoWatch.mergeRemoteSnapshot(repoPhone.getAllIncludingDeleted()))
@@ -135,7 +135,7 @@ class ReminderRepositoryTest {
         val created = repoPhone.create(
             title = "Water plants",
             triggerAtEpochMillis = baseTime + 3_600_000L,
-            level = ReminderLevel.ALARM,
+            level = ReminderLevel.URGENT,
             notes = "Balcony too",
         )
         val snoozed = repoPhone.snooze(created.id, customMinutes = 15)!!
@@ -175,14 +175,14 @@ class ReminderRepositoryTest {
             val baseTime = Instant.parse("2026-04-01T07:00:00Z").toEpochMilli()
             val clock = MutableClock(baseTime, zone)
             val repo1 = ReminderRepository(AtomicFileReminderStore(storeFile), clock, { zone })
-            val created = repo1.create("Dentist", baseTime + 60_000L, ReminderLevel.GENTLE, notes = "Bring ID")
+            val created = repo1.create("Dentist", baseTime + 60_000L, ReminderLevel.STANDARD, notes = "Bring ID")
 
             val repo2 = ReminderRepository(AtomicFileReminderStore(storeFile), clock, { zone })
             val loaded = repo2.getById(created.id)
             assertNotNull(loaded)
             assertEquals("Dentist", loaded!!.title)
             assertEquals("Bring ID", loaded.notes)
-            assertEquals(ReminderLevel.GENTLE, loaded.level)
+            assertEquals(ReminderLevel.STANDARD, loaded.level)
         } finally {
             tempDir.deleteRecursively()
         }

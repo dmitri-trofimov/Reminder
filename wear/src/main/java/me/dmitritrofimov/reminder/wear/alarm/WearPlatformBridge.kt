@@ -18,7 +18,7 @@ class WearPlatformBridge(private val context: Context) : ReminderPlatformBridge 
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
 
-    override fun showGentleNotification(alert: ActiveAlert) {
+    override fun showStandardNotification(alert: ActiveAlert) {
         val openIntent = PendingIntent.getActivity(
             context,
             notificationIdFor(alert.reminderId),
@@ -42,16 +42,16 @@ class WearPlatformBridge(private val context: Context) : ReminderPlatformBridge 
         )
 
         val channelId = if (alert.silent) {
-            // CHANNEL_ALARM is IMPORTANCE_HIGH with sound=null and vibration=false, so notification UI works silently
-            ReminderNotificationChannels.CHANNEL_ALARM
+            // CHANNEL_URGENT is IMPORTANCE_HIGH with sound=null and vibration=false, so notification UI works silently
+            ReminderNotificationChannels.CHANNEL_URGENT
         } else {
-            ReminderNotificationChannels.CHANNEL_GENTLE
+            ReminderNotificationChannels.CHANNEL_STANDARD
         }
 
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(alert.title)
-            .setContentText(alert.notes.ifBlank { context.getString(R.string.level_gentle_short) })
+            .setContentText(alert.notes.ifBlank { context.getString(R.string.level_standard_short) })
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(false)
@@ -69,7 +69,7 @@ class WearPlatformBridge(private val context: Context) : ReminderPlatformBridge 
         notificationManager.notify(notificationIdFor(alert.reminderId), notification)
     }
 
-    override fun cancelGentleNotification(reminderId: String) {
+    override fun cancelStandardNotification(reminderId: String) {
         notificationManager.cancel(notificationIdFor(reminderId))
     }
 

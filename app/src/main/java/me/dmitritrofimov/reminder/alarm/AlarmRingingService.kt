@@ -48,7 +48,7 @@ class AlarmRingingService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            if (active.level == ReminderLevel.ALARM || active.level == ReminderLevel.CRITICAL) {
+            if (active.level == ReminderLevel.URGENT || active.level == ReminderLevel.CRITICAL) {
                 val quietNotification = buildRingingNotification(active, silentOngoing = true)
                 startForegroundCompat(NOTIFICATION_ID_ONGOING, quietNotification)
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -69,7 +69,7 @@ class AlarmRingingService : Service() {
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val isInAppTest = alert.isTest &&
-            (alert.level == ReminderLevel.ALARM || alert.level == ReminderLevel.CRITICAL)
+            (alert.level == ReminderLevel.URGENT || alert.level == ReminderLevel.CRITICAL)
 
         if (isInAppTest) {
             // Test launched directly from the in-app sheet: open full-screen immediately on quiet channel (no heads-up banner)
@@ -110,7 +110,7 @@ class AlarmRingingService : Service() {
         val channelId = when {
             silentOngoing -> ReminderNotificationChannels.CHANNEL_ALARM_ONGOING
             alert.level == ReminderLevel.CRITICAL -> ReminderNotificationChannels.CHANNEL_CRITICAL
-            else -> ReminderNotificationChannels.CHANNEL_ALARM
+            else -> ReminderNotificationChannels.CHANNEL_URGENT
         }
 
         val fullScreenIntent = PendingIntent.getActivity(
@@ -278,7 +278,7 @@ class AlarmRingingService : Service() {
             val instanceId = intent.getStringExtra(EXTRA_INSTANCE_ID) ?: return null
             val title = intent.getStringExtra(EXTRA_TITLE) ?: return null
             val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty()
-            val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.ALARM
+            val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.URGENT
             val triggerAt = intent.getLongExtra(EXTRA_TRIGGER_AT, System.currentTimeMillis())
             val snoozeMin = intent.getIntExtra(EXTRA_SNOOZE_MIN, Reminder.DEFAULT_SNOOZE_MINUTES)
             val snoozedFrom = if (intent.hasExtra(EXTRA_SNOOZED_FROM)) {

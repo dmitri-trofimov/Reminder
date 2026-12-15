@@ -8,18 +8,21 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 
 object ReminderNotificationChannels {
-    const val CHANNEL_GENTLE = "reminder_gentle_v1"
-    const val CHANNEL_ALARM = "reminder_alarm_v1"
+    const val CHANNEL_STANDARD = "reminder_standard_v1"
+    const val CHANNEL_URGENT = "reminder_urgent_v1"
     const val CHANNEL_ALARM_ONGOING = "reminder_alarm_ongoing_v1"
     const val CHANNEL_CRITICAL = "reminder_critical_v1"
     const val CHANNEL_MISSED = "reminder_missed_v1"
 
+    private const val LEGACY_CHANNEL_GENTLE = "reminder_gentle_v1"
+    private const val LEGACY_CHANNEL_ALARM = "reminder_alarm_v1"
+
     fun ensureCreated(
         context: Context,
-        gentleName: String,
-        gentleDesc: String,
-        alarmName: String,
-        alarmDesc: String,
+        standardName: String,
+        standardDesc: String,
+        urgentName: String,
+        urgentDesc: String,
         alarmOngoingName: String,
         alarmOngoingDesc: String,
         criticalName: String,
@@ -29,12 +32,15 @@ object ReminderNotificationChannels {
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val gentle = NotificationChannel(
-            CHANNEL_GENTLE,
-            gentleName,
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_GENTLE)
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_ALARM)
+
+        val standard = NotificationChannel(
+            CHANNEL_STANDARD,
+            standardName,
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = gentleDesc
+            description = standardDesc
             enableVibration(true)
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -46,14 +52,14 @@ object ReminderNotificationChannels {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
-        // Audio & vibration for ALARM and CRITICAL are played by AlarmPlaybackController
+        // Audio & vibration for URGENT and CRITICAL are played by AlarmPlaybackController
         // so the channel itself is silent while keeping IMPORTANCE_HIGH for full-screen intent.
-        val alarm = NotificationChannel(
-            CHANNEL_ALARM,
-            alarmName,
+        val urgent = NotificationChannel(
+            CHANNEL_URGENT,
+            urgentName,
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = alarmDesc
+            description = urgentDesc
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -91,6 +97,6 @@ object ReminderNotificationChannels {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
-        nm.createNotificationChannels(listOf(gentle, alarm, alarmOngoing, critical, missed))
+        nm.createNotificationChannels(listOf(standard, urgent, alarmOngoing, critical, missed))
     }
 }

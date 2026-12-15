@@ -165,7 +165,7 @@ fun ReminderEditorDialog(
     val initialNotes = remember(initial) { initial?.notes.orEmpty() }
     val initialDate = remember(initialZdt) { initialZdt.toLocalDate() }
     val initialTime = remember(initialZdt) { initialZdt.toLocalTime().withSecond(0).withNano(0) }
-    val initialLevel = remember(initial) { initial?.level ?: ReminderLevel.ALARM }
+    val initialLevel = remember(initial) { initial?.level ?: ReminderLevel.URGENT }
     val initialFrequency = remember(initial) {
         initial?.recurrence?.frequency ?: RecurrenceFrequency.NONE
     }
@@ -551,22 +551,22 @@ fun ReminderEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             LevelSegmentedItem(
-                                selected = level == ReminderLevel.GENTLE,
-                                level = ReminderLevel.GENTLE,
+                                selected = level == ReminderLevel.STANDARD,
+                                level = ReminderLevel.STANDARD,
                                 isFirst = true,
                                 isLast = false,
-                                title = stringResource(R.string.level_gentle_title),
-                                description = stringResource(R.string.level_gentle_desc),
-                                onClick = { level = ReminderLevel.GENTLE },
+                                title = stringResource(R.string.level_standard_title),
+                                description = stringResource(R.string.level_standard_desc),
+                                onClick = { level = ReminderLevel.STANDARD },
                             )
                             LevelSegmentedItem(
-                                selected = level == ReminderLevel.ALARM,
-                                level = ReminderLevel.ALARM,
+                                selected = level == ReminderLevel.URGENT,
+                                level = ReminderLevel.URGENT,
                                 isFirst = false,
                                 isLast = false,
-                                title = stringResource(R.string.level_alarm_title),
-                                description = stringResource(R.string.level_alarm_desc),
-                                onClick = { level = ReminderLevel.ALARM },
+                                title = stringResource(R.string.level_urgent_title),
+                                description = stringResource(R.string.level_urgent_desc),
+                                onClick = { level = ReminderLevel.URGENT },
                             )
                             LevelSegmentedItem(
                                 selected = level == ReminderLevel.CRITICAL,
@@ -765,14 +765,14 @@ private fun LevelSegmentedItem(
 
     val targetContainer = when {
         !selected -> MaterialTheme.colorScheme.surfaceContainerLow
-        level == ReminderLevel.GENTLE -> MaterialTheme.colorScheme.secondaryContainer
-        level == ReminderLevel.ALARM -> MaterialTheme.colorScheme.primaryContainer
+        level == ReminderLevel.STANDARD -> MaterialTheme.colorScheme.secondaryContainer
+        level == ReminderLevel.URGENT -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.errorContainer
     }
     val targetContent = when {
         !selected -> MaterialTheme.colorScheme.onSurface
-        level == ReminderLevel.GENTLE -> MaterialTheme.colorScheme.onSecondaryContainer
-        level == ReminderLevel.ALARM -> MaterialTheme.colorScheme.onPrimaryContainer
+        level == ReminderLevel.STANDARD -> MaterialTheme.colorScheme.onSecondaryContainer
+        level == ReminderLevel.URGENT -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onErrorContainer
     }
     val targetDescriptionColor = when {
@@ -780,8 +780,8 @@ private fun LevelSegmentedItem(
         else -> targetContent
     }
     val targetAccent = when (level) {
-        ReminderLevel.GENTLE -> MaterialTheme.colorScheme.secondary
-        ReminderLevel.ALARM -> MaterialTheme.colorScheme.primary
+        ReminderLevel.STANDARD -> MaterialTheme.colorScheme.secondary
+        ReminderLevel.URGENT -> MaterialTheme.colorScheme.primary
         ReminderLevel.CRITICAL -> MaterialTheme.colorScheme.error
     }
 
@@ -802,8 +802,8 @@ private fun LevelSegmentedItem(
     )
 
     val icon = when (level) {
-        ReminderLevel.GENTLE -> Icons.Rounded.Notifications
-        ReminderLevel.ALARM -> Icons.Rounded.Alarm
+        ReminderLevel.STANDARD -> Icons.Rounded.Notifications
+        ReminderLevel.URGENT -> Icons.Rounded.Alarm
         ReminderLevel.CRITICAL -> Icons.Rounded.Warning
     }
     val itemShape = RoundedCornerShape(

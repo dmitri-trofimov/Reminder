@@ -67,20 +67,20 @@ fun TestAlertsSheet(
             TestLevelRow(
                 icon = Icons.Rounded.Notifications,
                 trailingIcon = trailingIcon,
-                title = stringResource(R.string.level_gentle_title),
-                subtitle = stringResource(R.string.level_gentle_desc),
+                title = stringResource(R.string.level_standard_title),
+                subtitle = stringResource(R.string.level_standard_desc),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = { onTriggerTest(ReminderLevel.GENTLE) },
+                onClick = { onTriggerTest(ReminderLevel.STANDARD) },
             )
             TestLevelRow(
                 icon = Icons.Rounded.Alarm,
                 trailingIcon = trailingIcon,
-                title = stringResource(R.string.level_alarm_title),
-                subtitle = stringResource(R.string.level_alarm_desc),
+                title = stringResource(R.string.level_urgent_title),
+                subtitle = stringResource(R.string.level_urgent_desc),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = { onTriggerTest(ReminderLevel.ALARM) },
+                onClick = { onTriggerTest(ReminderLevel.URGENT) },
             )
             TestLevelRow(
                 icon = Icons.Rounded.Warning,
