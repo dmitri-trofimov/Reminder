@@ -25,14 +25,23 @@
     <string name="action_confirm_delete">Confirm delete</string>
     <string name="action_back">Back</string>
     <string name="action_dismiss">Dismiss</string>
-    <string name="action_off_short">Off</string>
     <string name="action_done">Done</string>
     <string name="action_snooze_short">Snooze %1$dm</string>
     <string name="snooze_anchor_minutes">%1$dm</string>
-    <string name="cd_drag_alarm_handle">Slide left to snooze or right to dismiss</string>
-    <string name="cd_hold_to_unlock_alarm_handle">Hold for 1.5 seconds to unlock, then slide left to snooze or right to dismiss</string>
-    <string name="cd_snooze_minutes">Snooze for %1$d minutes</string>
-    <string name="cd_dismiss_alarm">Dismiss alarm</string>
+    <string name="ringing_snoozed_from">Snoozed from %1$s</string>
+    <string name="ringing_pull_out_done">Pull out → Done</string>
+    <string name="ringing_pull_out_snooze">Pull out · %1$s</string>
+    <string name="ringing_pull_out_hold">Pull out &amp; hold</string>
+    <string name="ringing_release_done">Release → Done</string>
+    <string name="ringing_release_snooze">Release · +%1$dm</string>
+    <string name="ringing_hold_countdown">Hold… %1$s</string>
+    <string name="ringing_ready_release">Ready · Release</string>
+    <string name="ringing_release_short">Release</string>
+    <string name="ringing_drag_out_hint">Drag out</string>
+    <string name="ringing_drag_out_hold_hint">Drag out &amp; hold</string>
+    <string name="cd_drag_snooze_orb">Drag out to snooze for %1$d minutes</string>
+    <string name="cd_drag_done_orb">Drag out to mark reminder done</string>
+    <string name="cd_drag_critical_done_orb">Drag out and hold to mark reminder done</string>
 
     <string name="level_gentle_short">Note</string>
     <string name="level_alarm_short">Alarm</string>
@@ -44,8 +53,6 @@
     <string name="recurrence_monthly">Monthly</string>
     <string name="recurrence_yearly">Yearly</string>
 
-    <string name="ringing_alarm_badge">ALARM</string>
-    <string name="ringing_critical_badge">CRITICAL</string>
     <string name="ringing_notification_text">Tap to open</string>
     <string name="missed_reminder_title">Missed: %1$s</string>
     <string name="missed_reminder_body">Silenced after 10 min</string>

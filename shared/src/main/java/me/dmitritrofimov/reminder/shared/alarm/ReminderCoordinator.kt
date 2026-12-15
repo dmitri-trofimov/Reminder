@@ -72,6 +72,11 @@ class ReminderCoordinator(
         var topRingingAlert: ActiveAlert? = null
         for (reminder in due) {
             val fireAt = reminder.lastFiredAtEpochMillis ?: reminder.triggerAtEpochMillis
+            val snoozedFrom = if (reminder.snoozedUntilEpochMillis != null && reminder.triggerAtEpochMillis < fireAt) {
+                reminder.triggerAtEpochMillis
+            } else {
+                null
+            }
             val alert = ActiveAlert(
                 reminderId = reminder.id,
                 instanceId = reminder.instanceId(fireAt),
@@ -80,6 +85,7 @@ class ReminderCoordinator(
                 level = reminder.level,
                 triggerAtEpochMillis = fireAt,
                 snoozeDurationMinutes = reminder.snoozeDurationMinutes,
+                snoozedFromEpochMillis = snoozedFrom,
             )
             if (ActiveAlertHolder.isSettled(alert.instanceId)) continue
 
@@ -221,6 +227,7 @@ class ReminderCoordinator(
                     level = event.level,
                     triggerAtEpochMillis = event.triggerAtEpochMillis,
                     snoozeDurationMinutes = event.snoozeDurationMinutes,
+                    snoozedFromEpochMillis = event.snoozedFromEpochMillis,
                     isTest = isTest,
                 )
                 if (event.level == ReminderLevel.GENTLE) {
@@ -308,6 +315,7 @@ class ReminderCoordinator(
                     notes = alert.notes,
                     level = alert.level,
                     triggerAtEpochMillis = alert.triggerAtEpochMillis,
+                    snoozedFromEpochMillis = alert.snoozedFromEpochMillis,
                     snoozeDurationMinutes = alert.snoozeDurationMinutes,
                     sentAtEpochMillis = System.currentTimeMillis(),
                 ),

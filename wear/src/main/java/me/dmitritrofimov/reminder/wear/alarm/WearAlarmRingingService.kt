@@ -296,6 +296,7 @@ class WearAlarmRingingService : Service() {
         const val EXTRA_LEVEL = "extra_level"
         const val EXTRA_TRIGGER_AT = "extra_trigger_at"
         const val EXTRA_SNOOZE_MIN = "extra_snooze_min"
+        const val EXTRA_SNOOZED_FROM = "extra_snoozed_from"
         const val EXTRA_IS_TEST = "extra_is_test"
 
         fun createStartIntent(context: Context, alert: ActiveAlert): Intent {
@@ -307,6 +308,7 @@ class WearAlarmRingingService : Service() {
                 putExtra(EXTRA_LEVEL, alert.level.name)
                 putExtra(EXTRA_TRIGGER_AT, alert.triggerAtEpochMillis)
                 putExtra(EXTRA_SNOOZE_MIN, alert.snoozeDurationMinutes)
+                alert.snoozedFromEpochMillis?.let { putExtra(EXTRA_SNOOZED_FROM, it) }
                 putExtra(EXTRA_IS_TEST, alert.isTest)
             }
         }
@@ -319,6 +321,11 @@ class WearAlarmRingingService : Service() {
             val level = ReminderLevel.parseFlexible(intent.getStringExtra(EXTRA_LEVEL)) ?: ReminderLevel.ALARM
             val triggerAt = intent.getLongExtra(EXTRA_TRIGGER_AT, System.currentTimeMillis())
             val snoozeMin = intent.getIntExtra(EXTRA_SNOOZE_MIN, Reminder.DEFAULT_SNOOZE_MINUTES)
+            val snoozedFrom = if (intent.hasExtra(EXTRA_SNOOZED_FROM)) {
+                intent.getLongExtra(EXTRA_SNOOZED_FROM, -1L).takeIf { it > 0L }
+            } else {
+                null
+            }
             val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
             return ActiveAlert(
                 reminderId = id,
@@ -328,6 +335,7 @@ class WearAlarmRingingService : Service() {
                 level = level,
                 triggerAtEpochMillis = triggerAt,
                 snoozeDurationMinutes = snoozeMin,
+                snoozedFromEpochMillis = snoozedFrom,
                 isTest = isTest,
             )
         }

@@ -38,6 +38,7 @@ data class RingEventPayload(
     val level: ReminderLevel = ReminderLevel.ALARM,
     val triggerAtEpochMillis: Long = 0L,
     val snoozedUntilEpochMillis: Long? = null,
+    val snoozedFromEpochMillis: Long? = null,
     val snoozeDurationMinutes: Int = Reminder.DEFAULT_SNOOZE_MINUTES,
     val sentAtEpochMillis: Long = 0L,
 )
