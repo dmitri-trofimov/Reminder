@@ -6,13 +6,13 @@ import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.Log
+import android.view.InputDevice
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -43,31 +43,32 @@ import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -107,7 +109,7 @@ import me.dmitritrofimov.reminder.wear.WearAppGraph
 import me.dmitritrofimov.reminder.wear.alarm.WearAlarmRingingService
 import me.dmitritrofimov.reminder.wear.ui.theme.ReminderWearTheme
 
-private const val WEAR_CRITICAL_HOLD_DURATION_MS = 1_200L
+private const val WEAR_CRITICAL_HOLD_DURATION_NS = 1_200_000_000L
 private const val WEAR_RIM_TICK_COUNT = 60
 
 private data class WearRingingPalette(
@@ -148,6 +150,10 @@ class WearRingingActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Request the display's full refresh rate (60Hz) and low-latency unbuffered pointer dispatch
+        window.attributes = window.attributes.apply {
+            preferredRefreshRate = 60f
+        }
 
         val initialAlert = intent?.let { WearAlarmRingingService.extractAlert(it) }
         if (initialAlert != null) {
@@ -197,6 +203,9 @@ class WearRingingActivity : ComponentActivity() {
                 }
             }
         }
+
+        // Disable 1-frame touchscreen input batching so orb dragging tracks finger motion with minimal latency
+        window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
     }
 
     override fun onResume() {
@@ -345,9 +354,12 @@ private fun WearRingingScreen(
     val currentOnDismiss by rememberUpdatedState(safeDismiss)
     val currentOnSnooze by rememberUpdatedState(safeSnooze)
 
-    // Orb drag state
-    val snoozeOffset = remember(alert.instanceId) { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val doneOffset = remember(alert.instanceId) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // Synchronous drag offsets read ONLY in graphicsLayer -> zero recompositions during drag!
+    val snoozeOffsetState = remember(alert.instanceId) { mutableStateOf(Offset.Zero) }
+    val doneOffsetState = remember(alert.instanceId) { mutableStateOf(Offset.Zero) }
+    var snoozeAnimJob by remember(alert.instanceId) { mutableStateOf<Job?>(null) }
+    var doneAnimJob by remember(alert.instanceId) { mutableStateOf<Job?>(null) }
+
     var activeOrb by remember(alert.instanceId) { mutableStateOf(ActiveOrb.NONE) }
     var isOutsideThreshold by remember(alert.instanceId) { mutableStateOf(false) }
 
@@ -355,9 +367,10 @@ private fun WearRingingScreen(
     var nudgedOrb by remember(alert.instanceId) { mutableStateOf(ActiveOrb.NONE) }
     var nudgeJob by remember(alert.instanceId) { mutableStateOf<Job?>(null) }
 
-    // Critical Done outer-edge 60-tick reverse countdown (1.2s)
+    // Critical Done outer-edge 60-tick reverse countdown (1.2s, VSYNC-locked via withFrameNanos)
     var isCountingDown by remember(alert.instanceId) { mutableStateOf(false) }
-    var remainingFraction by remember(alert.instanceId) { mutableFloatStateOf(1f) }
+    val remainingFractionState = remember(alert.instanceId) { mutableFloatStateOf(1f) }
+    val remainingTenthsState = remember(alert.instanceId) { mutableIntStateOf(12) }
     var isReadyToRelease by remember(alert.instanceId) { mutableStateOf(false) }
     var countdownJob by remember(alert.instanceId) { mutableStateOf<Job?>(null) }
 
@@ -365,6 +378,8 @@ private fun WearRingingScreen(
         onDispose {
             countdownJob?.cancel()
             nudgeJob?.cancel()
+            snoozeAnimJob?.cancel()
+            doneAnimJob?.cancel()
         }
     }
 
@@ -372,13 +387,14 @@ private fun WearRingingScreen(
         countdownJob?.cancel()
         countdownJob = null
         isCountingDown = false
-        remainingFraction = 1f
+        remainingFractionState.floatValue = 1f
+        remainingTenthsState.intValue = (WEAR_CRITICAL_HOLD_DURATION_NS / 100_000_000L).toInt()
         isReadyToRelease = false
     }
 
-    // Idle animations: breathing button halos + Critical pulsing watch perimeter
+    // Idle animations stored as State<Float> — read ONLY in GPU graphicsLayer (zero redraws & zero recompositions!)
     val idleTransition = rememberInfiniteTransition(label = "wearIdle")
-    val haloPhase by idleTransition.animateFloat(
+    val haloPhaseState: State<Float> = idleTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -387,7 +403,7 @@ private fun WearRingingScreen(
         ),
         label = "haloPhase",
     )
-    val criticalPulse by idleTransition.animateFloat(
+    val criticalPulseState: State<Float> = idleTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -396,11 +412,24 @@ private fun WearRingingScreen(
         ),
         label = "criticalPulse",
     )
-
-    val infoAlpha by animateFloatAsState(
+    val infoAlphaState: State<Float> = animateFloatAsState(
         targetValue = if (activeOrb != ActiveOrb.NONE) 0.14f else 1f,
         animationSpec = tween(durationMillis = 150),
         label = "wearInfoAlpha",
+    )
+    val snoozeScaleState: State<Float> = animateFloatAsState(
+        targetValue = if (activeOrb == ActiveOrb.SNOOZE && isOutsideThreshold) 1.08f else 1f,
+        animationSpec = tween(durationMillis = 110),
+        label = "snoozeScale",
+    )
+    val doneScaleState: State<Float> = animateFloatAsState(
+        targetValue = when {
+            isReadyToRelease -> 1.12f
+            activeOrb == ActiveOrb.DONE && isOutsideThreshold -> 1.06f
+            else -> 1f
+        },
+        animationSpec = tween(durationMillis = 110),
+        label = "doneScale",
     )
 
     val orbSize = 54.dp
@@ -411,37 +440,6 @@ private fun WearRingingScreen(
     val doneContentDesc = stringResource(
         if (isCritical) R.string.cd_drag_critical_done_orb else R.string.cd_drag_done_orb,
     )
-
-    val cueText = when {
-        activeOrb == ActiveOrb.DONE && isCritical && isReadyToRelease ->
-            stringResource(R.string.ringing_ready_release)
-        activeOrb == ActiveOrb.DONE && isCritical && isCountingDown -> {
-            val remSec = (remainingFraction * WEAR_CRITICAL_HOLD_DURATION_MS / 1000f).coerceAtLeast(0f)
-            stringResource(R.string.ringing_hold_countdown, String.format(Locale.US, "%.1fs", remSec))
-        }
-        activeOrb == ActiveOrb.DONE && isCritical ->
-            stringResource(R.string.ringing_pull_out_hold)
-        activeOrb == ActiveOrb.DONE && isOutsideThreshold ->
-            stringResource(R.string.ringing_release_done)
-        activeOrb == ActiveOrb.DONE ->
-            stringResource(R.string.ringing_pull_out_done)
-        activeOrb == ActiveOrb.SNOOZE && isOutsideThreshold ->
-            stringResource(R.string.ringing_release_snooze, snoozeMinutes)
-        activeOrb == ActiveOrb.SNOOZE ->
-            stringResource(R.string.ringing_pull_out_snooze, snoozeUntilText)
-        nudgedOrb == ActiveOrb.DONE && isCritical ->
-            stringResource(R.string.ringing_drag_out_hold_hint)
-        nudgedOrb != ActiveOrb.NONE ->
-            stringResource(R.string.ringing_drag_out_hint)
-        else -> null
-    }
-
-    val cueColor = when {
-        isReadyToRelease -> palette.readyBg
-        isCountingDown -> palette.onSurface
-        activeOrb == ActiveOrb.SNOOZE || nudgedOrb == ActiveOrb.SNOOZE -> palette.tertiary
-        else -> palette.primaryBright
-    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -460,132 +458,144 @@ private fun WearRingingScreen(
         val tapSlopPx = with(density) { tapSlop.toPx() }
         val maxDistFromCenterPx = (dialRadiusPx - orbRadiusPx - with(density) { 6.dp.toPx() }).coerceAtLeast(1f)
 
-        val snoozeHome = Offset(
-            x = centerPx.x - dialRadiusPx * 0.44f,
-            y = centerPx.y + dialRadiusPx * 0.48f,
-        )
-        val doneHome = Offset(
-            x = centerPx.x + dialRadiusPx * 0.44f,
-            y = centerPx.y + dialRadiusPx * 0.48f,
-        )
+        val snoozeHome = remember(centerPx, dialRadiusPx) {
+            Offset(
+                x = centerPx.x - dialRadiusPx * 0.44f,
+                y = centerPx.y + dialRadiusPx * 0.48f,
+            )
+        }
+        val doneHome = remember(centerPx, dialRadiusPx) {
+            Offset(
+                x = centerPx.x + dialRadiusPx * 0.44f,
+                y = centerPx.y + dialRadiusPx * 0.48f,
+            )
+        }
 
         val showThresholdOrb = if (activeOrb != ActiveOrb.NONE) activeOrb else nudgedOrb
         val showRimCountdown = isCritical && activeOrb == ActiveOrb.DONE && (isCountingDown || isReadyToRelease)
 
-        // Background glow + Critical pulsing edge + Samsung Pull-Out threshold circle + 60-tick outer-edge countdown
+        // LAYER 1: Static ambient radial glow — cached ONCE, never redraws during drag/pulse/countdown!
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    // Ambient radial glow
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                palette.glow.copy(alpha = palette.glowAlpha),
-                                Color.Black,
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.34f),
-                            radius = size.minDimension * 0.72f,
+                .drawWithCache {
+                    val brush = Brush.radialGradient(
+                        colors = listOf(
+                            palette.glow.copy(alpha = palette.glowAlpha),
+                            Color.Black,
                         ),
+                        center = Offset(size.width * 0.5f, size.height * 0.34f),
+                        radius = size.minDimension * 0.72f,
                     )
-
-                    // Critical pulsing crimson perimeter (yields while the 60-tick countdown takes over the rim)
-                    if (isCritical && !showRimCountdown) {
-                        val edgeStroke = (2.5.dp + 1.dp * criticalPulse).toPx()
-                        val edgeAlpha = 0.38f + 0.50f * criticalPulse
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0.72f to Color.Transparent,
-                                    1.0f to Color(0xFFD93B36).copy(alpha = 0.24f + 0.24f * criticalPulse),
-                                ),
-                                center = centerPx,
-                                radius = dialRadiusPx,
-                            ),
-                            radius = dialRadiusPx,
-                            center = centerPx,
-                        )
-                        drawCircle(
-                            color = palette.primary.copy(alpha = edgeAlpha),
-                            radius = dialRadiusPx - edgeStroke / 2f,
-                            center = centerPx,
-                            style = Stroke(width = edgeStroke),
-                        )
-                    }
-
-                    // Samsung Pull-Out threshold ring around active/nudged orb
-                    if (showThresholdOrb != ActiveOrb.NONE) {
-                        val ringCenter = if (showThresholdOrb == ActiveOrb.SNOOZE) snoozeHome else doneHome
-                        val ringColor = if (showThresholdOrb == ActiveOrb.SNOOZE) palette.tertiary else palette.primaryBright
-                        val ringAlpha = when {
-                            showRimCountdown -> 0.26f
-                            activeOrb != ActiveOrb.NONE -> 0.92f
-                            else -> 0.80f
-                        }
-                        val solidRing = activeOrb != ActiveOrb.NONE && isOutsideThreshold && !(isCritical && activeOrb == ActiveOrb.DONE)
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.035f),
-                            radius = pullRadiusPx,
-                            center = ringCenter,
-                        )
-                        drawCircle(
-                            color = ringColor.copy(alpha = ringAlpha),
-                            radius = pullRadiusPx,
-                            center = ringCenter,
-                            style = Stroke(
-                                width = 2.dp.toPx(),
-                                pathEffect = if (solidRing) null else PathEffect.dashPathEffect(
-                                    floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
-                                ),
-                            ),
-                        )
-                    }
-
-                    // 60-tick full outer-edge reverse countdown (Critical Done: 1.2s, drains clockwise -> Ready Green!)
-                    if (showRimCountdown) {
-                        val outerR = dialRadiusPx - 3.dp.toPx()
-                        val innerR = outerR - 8.dp.toPx()
-                        val remainingTicks = if (isReadyToRelease) {
-                            WEAR_RIM_TICK_COUNT
-                        } else {
-                            ceil(remainingFraction * WEAR_RIM_TICK_COUNT).toInt().coerceIn(0, WEAR_RIM_TICK_COUNT)
-                        }
-                        val startLitIdx = WEAR_RIM_TICK_COUNT - remainingTicks
-
-                        for (i in 0 until WEAR_RIM_TICK_COUNT) {
-                            val angleRad = (-90.0 + (i * 360.0) / WEAR_RIM_TICK_COUNT) * PI / 180.0
-                            val cosA = cos(angleRad).toFloat()
-                            val sinA = sin(angleRad).toFloat()
-                            val start = Offset(centerPx.x + innerR * cosA, centerPx.y + innerR * sinA)
-                            val end = Offset(centerPx.x + outerR * cosA, centerPx.y + outerR * sinA)
-
-                            val (tickColor, tickWidth) = when {
-                                isReadyToRelease -> palette.readyBg to 2.4.dp.toPx()
-                                i >= startLitIdx -> {
-                                    val isLead = i == startLitIdx
-                                    if (isLead) Color(0xFFFFF2F0) to 2.9.dp.toPx()
-                                    else palette.primaryBright to 2.1.dp.toPx()
-                                }
-                                else -> Color(0xFFFFB4AB).copy(alpha = 0.14f) to 1.5.dp.toPx()
-                            }
-
-                            drawLine(
-                                color = tickColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = tickWidth,
-                                cap = StrokeCap.Round,
-                            )
-                        }
+                    onDrawBehind {
+                        drawRect(brush = brush)
                     }
                 },
         )
 
-        // Foreground Info Layer: Plain current time + Hero Title + optional 1-2 line note preview
+        // LAYER 2: Critical pulsing perimeter — drawn ONCE, animated purely via GPU RenderNode alpha (zero saveLayer!)
+        if (isCritical) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (showRimCountdown) 0f else (0.42f + 0.58f * criticalPulseState.value)
+                    }
+                    .drawWithCache {
+                        val vignetteBrush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.74f to Color.Transparent,
+                                1.0f to Color(0xFFD93B36).copy(alpha = 0.48f),
+                            ),
+                            center = centerPx,
+                            radius = dialRadiusPx,
+                        )
+                        val strokePx = 3.dp.toPx()
+                        val stroke = Stroke(width = strokePx)
+                        val borderColor = palette.primary.copy(alpha = 0.88f)
+                        onDrawBehind {
+                            drawCircle(
+                                brush = vignetteBrush,
+                                radius = dialRadiusPx,
+                                center = centerPx,
+                            )
+                            drawCircle(
+                                color = borderColor,
+                                radius = dialRadiusPx - strokePx / 2f,
+                                center = centerPx,
+                                style = stroke,
+                            )
+                        }
+                    },
+            )
+        }
+
+        // LAYER 3: Pull-out threshold ring — drawn only while dragging/nudged, using cheap arc segments (no PathEffect!)
+        if (showThresholdOrb != ActiveOrb.NONE) {
+            val ringCenter = if (showThresholdOrb == ActiveOrb.SNOOZE) snoozeHome else doneHome
+            val ringColor = if (showThresholdOrb == ActiveOrb.SNOOZE) palette.tertiary else palette.primaryBright
+            val ringAlpha = when {
+                showRimCountdown -> 0.26f
+                activeOrb != ActiveOrb.NONE -> 0.92f
+                else -> 0.80f
+            }
+            val solidRing = activeOrb != ActiveOrb.NONE && isOutsideThreshold &&
+                !(isCritical && activeOrb == ActiveOrb.DONE)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val strokeWidthPx = 2.dp.toPx()
+                        val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                        val fillCol = Color.White.copy(alpha = 0.035f)
+                        val strokeCol = ringColor.copy(alpha = ringAlpha)
+                        val arcTopLeft = Offset(ringCenter.x - pullRadiusPx, ringCenter.y - pullRadiusPx)
+                        val arcSize = Size(pullRadiusPx * 2f, pullRadiusPx * 2f)
+                        onDrawBehind {
+                            drawCircle(color = fillCol, radius = pullRadiusPx, center = ringCenter)
+                            if (solidRing) {
+                                drawCircle(
+                                    color = strokeCol,
+                                    radius = pullRadiusPx,
+                                    center = ringCenter,
+                                    style = stroke,
+                                )
+                            } else {
+                                // 24 clean short arcs — avoids slow CPU dashPathEffect tessellation
+                                for (seg in 0 until 24) {
+                                    drawArc(
+                                        color = strokeCol,
+                                        startAngle = seg * 15f,
+                                        sweepAngle = 9f,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = stroke,
+                                    )
+                                }
+                            }
+                        }
+                    },
+            )
+        }
+
+        // LAYER 4: 60-tick outer-edge reverse countdown (isolated layer, batched into 2 Path draw calls!)
+        if (showRimCountdown) {
+            WearOuterRimCountdownOverlay(
+                centerPx = centerPx,
+                dialRadiusPx = dialRadiusPx,
+                remainingFractionState = remainingFractionState,
+                isReadyToRelease = isReadyToRelease,
+                palette = palette,
+            )
+        }
+
+        // Foreground Info Layer (faded purely via GPU graphicsLayer -> zero recomposition on drag!)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(infoAlpha)
+                .graphicsLayer { alpha = infoAlphaState.value }
                 .padding(top = 12.dp, bottom = 84.dp, start = 18.dp, end = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top,
@@ -653,46 +663,48 @@ private fun WearRingingScreen(
             }
         }
 
-        // Top Drag / Hold Cue (visible while dragging or right after a short tap)
-        if (cueText != null) {
-            Text(
-                text = cueText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = cueColor,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 24.dp, start = 26.dp, end = 26.dp),
-            )
-        }
+        // Isolated top cue overlay so countdown tenths only recompose this single Text at 10Hz
+        WearDragCueOverlay(
+            activeOrb = activeOrb,
+            nudgedOrb = nudgedOrb,
+            isCritical = isCritical,
+            isOutsideThreshold = isOutsideThreshold,
+            isCountingDown = isCountingDown,
+            isReadyToRelease = isReadyToRelease,
+            remainingTenthsState = remainingTenthsState,
+            snoozeMinutes = snoozeMinutes,
+            snoozeUntilText = snoozeUntilText,
+            palette = palette,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp, start = 26.dp, end = 26.dp),
+        )
 
         // Left Orb: Snooze (classic omni-directional Samsung pull-out on both Alarm & Critical)
         WearPullOutOrb(
             homeCenter = snoozeHome,
             orbSize = orbSize,
-            offset = snoozeOffset.value,
+            offsetProvider = { snoozeOffsetState.value },
+            scaleProvider = { snoozeScaleState.value },
             bgColor = palette.snoozeBg,
             borderColor = palette.snoozeBorder,
             haloColor = palette.snoozeHalo,
-            haloPhase = haloPhase,
+            haloPhaseProvider = { haloPhaseState.value },
             showHalo = activeOrb == ActiveOrb.NONE,
-            scale = if (activeOrb == ActiveOrb.SNOOZE && isOutsideThreshold) 1.08f else 1f,
             contentDescriptionText = snoozeContentDesc,
+            zIndexValue = if (activeOrb == ActiveOrb.SNOOZE) 2f else 1f,
             modifier = Modifier.pointerInput(alert.instanceId, snoozeHome, pullRadiusPx, maxDistFromCenterPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val startOffset = snoozeOffsetState.value
                     nudgeJob?.cancel()
+                    snoozeAnimJob?.cancel()
                     nudgedOrb = ActiveOrb.NONE
-                    scope.launch { snoozeOffset.stop() }
                     activeOrb = ActiveOrb.SNOOZE
                     isOutsideThreshold = false
 
-                    var curOffset = snoozeOffset.value
+                    var curOffset = startOffset
                     var maxMoved = 0f
                     var crossed = false
 
@@ -706,39 +718,47 @@ private fun WearRingingScreen(
                             isOutsideThreshold = false
                             if (finalOutside) {
                                 currentOnSnooze()
-                            } else {
-                                scope.launch {
-                                    snoozeOffset.animateTo(
-                                        targetValue = Offset.Zero,
-                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                                    )
+                            } else if (wasTap) {
+                                snoozeOffsetState.value = Offset.Zero
+                                nudgedOrb = ActiveOrb.SNOOZE
+                                nudgeJob?.cancel()
+                                nudgeJob = scope.launch {
+                                    val nudgePx = with(density) { -10.dp.toPx() }
+                                    animate(
+                                        initialValue = 0f,
+                                        targetValue = 0f,
+                                        animationSpec = keyframes {
+                                            durationMillis = 360
+                                            nudgePx at 130
+                                            2f at 260
+                                            0f at 360
+                                        },
+                                    ) { value, _ ->
+                                        snoozeOffsetState.value = Offset(0f, value)
+                                    }
+                                    delay(550L)
+                                    if (nudgedOrb == ActiveOrb.SNOOZE) nudgedOrb = ActiveOrb.NONE
                                 }
-                                if (wasTap) {
-                                    nudgedOrb = ActiveOrb.SNOOZE
-                                    nudgeJob?.cancel()
-                                    nudgeJob = scope.launch {
-                                        val nudgePx = with(density) { -10.dp.toPx() }
-                                        snoozeOffset.animateTo(
-                                            targetValue = Offset.Zero,
-                                            animationSpec = keyframes {
-                                                durationMillis = 360
-                                                Offset(0f, nudgePx) at 130
-                                                Offset(0f, 2f) at 260
-                                                Offset.Zero at 360
-                                            },
-                                        )
-                                        delay(550L)
-                                        if (nudgedOrb == ActiveOrb.SNOOZE) nudgedOrb = ActiveOrb.NONE
+                            } else {
+                                val releaseOff = curOffset
+                                snoozeAnimJob?.cancel()
+                                snoozeAnimJob = scope.launch {
+                                    animate(
+                                        initialValue = 1f,
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                                    ) { frac, _ ->
+                                        snoozeOffsetState.value = releaseOff * frac
                                     }
                                 }
                             }
                             break
                         }
 
-                        val delta = change.positionChange()
-                        if (delta != Offset.Zero) {
+                        // Absolute displacement from touch-down avoids accumulated delta drift
+                        val candidate = startOffset + (change.position - downPos)
+                        if (candidate != curOffset) {
                             change.consume()
-                            val candidate = curOffset + delta
                             val worldPos = snoozeHome + candidate
                             val fromCenter = worldPos - centerPx
                             val distFromCenter = hypot(fromCenter.x, fromCenter.y)
@@ -751,15 +771,17 @@ private fun WearRingingScreen(
                             } else {
                                 candidate
                             }
+                            snoozeOffsetState.value = curOffset
                             val moved = hypot(curOffset.x, curOffset.y)
                             if (moved > maxMoved) maxMoved = moved
                             val nowOutside = moved >= pullRadiusPx
-                            if (nowOutside && !crossed) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (nowOutside != crossed) {
+                                if (nowOutside) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                crossed = nowOutside
+                                isOutsideThreshold = nowOutside
                             }
-                            crossed = nowOutside
-                            isOutsideThreshold = nowOutside
-                            scope.launch { snoozeOffset.snapTo(curOffset) }
                         }
                     }
                 }
@@ -783,35 +805,34 @@ private fun WearRingingScreen(
             )
         }
 
-        // Right Orb: Done (Alarm = instant pull-out; Critical = pull-out + 1.2s 60-tick outer-edge countdown -> release)
+        // Right Orb: Done (Alarm = instant pull-out; Critical = pull-out + 1.2s VSYNC 60-tick countdown -> release)
         val doneOrbBg = if (isReadyToRelease) palette.readyBg else palette.doneBg
         val doneOrbFg = if (isReadyToRelease) palette.readyFg else palette.doneFg
 
         WearPullOutOrb(
             homeCenter = doneHome,
             orbSize = orbSize,
-            offset = doneOffset.value,
+            offsetProvider = { doneOffsetState.value },
+            scaleProvider = { doneScaleState.value },
             bgColor = doneOrbBg,
             borderColor = null,
             haloColor = palette.doneHalo,
-            haloPhase = 1f - haloPhase,
+            haloPhaseProvider = { 1f - haloPhaseState.value },
             showHalo = activeOrb == ActiveOrb.NONE,
-            scale = when {
-                isReadyToRelease -> 1.12f
-                activeOrb == ActiveOrb.DONE && isOutsideThreshold -> 1.06f
-                else -> 1f
-            },
             contentDescriptionText = doneContentDesc,
+            zIndexValue = if (activeOrb == ActiveOrb.DONE) 2f else 1f,
             modifier = Modifier.pointerInput(alert.instanceId, isCritical, doneHome, pullRadiusPx, maxDistFromCenterPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val startOffset = doneOffsetState.value
                     nudgeJob?.cancel()
+                    doneAnimJob?.cancel()
                     nudgedOrb = ActiveOrb.NONE
-                    scope.launch { doneOffset.stop() }
                     activeOrb = ActiveOrb.DONE
                     isOutsideThreshold = false
 
-                    var curOffset = doneOffset.value
+                    var curOffset = startOffset
                     var maxMoved = 0f
                     var crossed = false
 
@@ -828,39 +849,46 @@ private fun WearRingingScreen(
 
                             if (confirmCritical || (!isCritical && finalOutside)) {
                                 currentOnDismiss()
-                            } else {
-                                scope.launch {
-                                    doneOffset.animateTo(
-                                        targetValue = Offset.Zero,
-                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                                    )
+                            } else if (wasTap) {
+                                doneOffsetState.value = Offset.Zero
+                                nudgedOrb = ActiveOrb.DONE
+                                nudgeJob?.cancel()
+                                nudgeJob = scope.launch {
+                                    val nudgePx = with(density) { -10.dp.toPx() }
+                                    animate(
+                                        initialValue = 0f,
+                                        targetValue = 0f,
+                                        animationSpec = keyframes {
+                                            durationMillis = 360
+                                            nudgePx at 130
+                                            2f at 260
+                                            0f at 360
+                                        },
+                                    ) { value, _ ->
+                                        doneOffsetState.value = Offset(0f, value)
+                                    }
+                                    delay(550L)
+                                    if (nudgedOrb == ActiveOrb.DONE) nudgedOrb = ActiveOrb.NONE
                                 }
-                                if (wasTap) {
-                                    nudgedOrb = ActiveOrb.DONE
-                                    nudgeJob?.cancel()
-                                    nudgeJob = scope.launch {
-                                        val nudgePx = with(density) { -10.dp.toPx() }
-                                        doneOffset.animateTo(
-                                            targetValue = Offset.Zero,
-                                            animationSpec = keyframes {
-                                                durationMillis = 360
-                                                Offset(0f, nudgePx) at 130
-                                                Offset(0f, 2f) at 260
-                                                Offset.Zero at 360
-                                            },
-                                        )
-                                        delay(550L)
-                                        if (nudgedOrb == ActiveOrb.DONE) nudgedOrb = ActiveOrb.NONE
+                            } else {
+                                val releaseOff = curOffset
+                                doneAnimJob?.cancel()
+                                doneAnimJob = scope.launch {
+                                    animate(
+                                        initialValue = 1f,
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                                    ) { frac, _ ->
+                                        doneOffsetState.value = releaseOff * frac
                                     }
                                 }
                             }
                             break
                         }
 
-                        val delta = change.positionChange()
-                        if (delta != Offset.Zero) {
+                        val candidate = startOffset + (change.position - downPos)
+                        if (candidate != curOffset) {
                             change.consume()
-                            val candidate = curOffset + delta
                             val worldPos = doneHome + candidate
                             val fromCenter = worldPos - centerPx
                             val distFromCenter = hypot(fromCenter.x, fromCenter.y)
@@ -873,44 +901,51 @@ private fun WearRingingScreen(
                             } else {
                                 candidate
                             }
+                            doneOffsetState.value = curOffset
                             val moved = hypot(curOffset.x, curOffset.y)
                             if (moved > maxMoved) maxMoved = moved
                             val nowOutside = moved >= pullRadiusPx
 
-                            if (!isCritical) {
-                                if (nowOutside && !crossed) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            } else {
-                                if (nowOutside && !isCountingDown && !isReadyToRelease) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    isCountingDown = true
-                                    remainingFraction = 1f
-                                    countdownJob?.cancel()
-                                    countdownJob = scope.launch {
-                                        val startMs = System.currentTimeMillis()
-                                        while (true) {
-                                            val elapsed = System.currentTimeMillis() - startMs
-                                            val rem = (1f - elapsed.toFloat() / WEAR_CRITICAL_HOLD_DURATION_MS.toFloat())
-                                                .coerceIn(0f, 1f)
-                                            remainingFraction = rem
-                                            if (rem <= 0f) {
-                                                isCountingDown = false
-                                                isReadyToRelease = true
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                break
-                                            }
-                                            delay(16L)
-                                        }
+                            if (nowOutside != crossed) {
+                                crossed = nowOutside
+                                isOutsideThreshold = nowOutside
+                                if (!isCritical) {
+                                    if (nowOutside) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                } else if (!nowOutside && (isCountingDown || isReadyToRelease)) {
-                                    stopCountdown()
+                                } else {
+                                    if (nowOutside && !isCountingDown && !isReadyToRelease) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isCountingDown = true
+                                        remainingFractionState.floatValue = 1f
+                                        remainingTenthsState.intValue = (WEAR_CRITICAL_HOLD_DURATION_NS / 100_000_000L).toInt()
+                                        countdownJob?.cancel()
+                                        countdownJob = scope.launch {
+                                            var startNanos = -1L
+                                            while (true) {
+                                                val frameNanos = withFrameNanos { it }
+                                                if (startNanos < 0L) startNanos = frameNanos
+                                                val elapsedNs = frameNanos - startNanos
+                                                val rem = (1f - elapsedNs.toFloat() / WEAR_CRITICAL_HOLD_DURATION_NS.toFloat())
+                                                    .coerceIn(0f, 1f)
+                                                remainingFractionState.floatValue = rem
+                                                val tenths = ceil(rem * 12.0).toInt().coerceAtLeast(0)
+                                                if (tenths != remainingTenthsState.intValue) {
+                                                    remainingTenthsState.intValue = tenths
+                                                }
+                                                if (rem <= 0f) {
+                                                    isCountingDown = false
+                                                    isReadyToRelease = true
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    } else if (!nowOutside && (isCountingDown || isReadyToRelease)) {
+                                        stopCountdown()
+                                    }
                                 }
                             }
-
-                            crossed = nowOutside
-                            isOutsideThreshold = nowOutside
-                            scope.launch { doneOffset.snapTo(curOffset) }
                         }
                     }
                 }
@@ -938,17 +973,160 @@ private fun WearRingingScreen(
 }
 
 @Composable
+private fun WearOuterRimCountdownOverlay(
+    centerPx: Offset,
+    dialRadiusPx: Float,
+    remainingFractionState: State<Float>,
+    isReadyToRelease: Boolean,
+    palette: WearRingingPalette,
+) {
+    val density = LocalDensity.current
+    val tickCoords = remember(centerPx, dialRadiusPx, density) {
+        val outerR = dialRadiusPx - with(density) { 3.dp.toPx() }
+        val innerR = outerR - with(density) { 8.dp.toPx() }
+        FloatArray(WEAR_RIM_TICK_COUNT * 4).also { coords ->
+            for (i in 0 until WEAR_RIM_TICK_COUNT) {
+                val angleRad = (-90.0 + (i * 360.0) / WEAR_RIM_TICK_COUNT) * PI / 180.0
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val base = i * 4
+                coords[base] = centerPx.x + innerR * cosA
+                coords[base + 1] = centerPx.y + innerR * sinA
+                coords[base + 2] = centerPx.x + outerR * cosA
+                coords[base + 3] = centerPx.y + outerR * sinA
+            }
+        }
+    }
+    val allTicksPath = remember(tickCoords) {
+        Path().apply {
+            for (i in 0 until WEAR_RIM_TICK_COUNT) {
+                val base = i * 4
+                moveTo(tickCoords[base], tickCoords[base + 1])
+                lineTo(tickCoords[base + 2], tickCoords[base + 3])
+            }
+        }
+    }
+    val litTicksPath = remember { Path() }
+    val dimStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }, cap = StrokeCap.Round) }
+    val litStroke = remember(density) { Stroke(width = with(density) { 2.2.dp.toPx() }, cap = StrokeCap.Round) }
+    val readyStroke = remember(density) { Stroke(width = with(density) { 2.4.dp.toPx() }, cap = StrokeCap.Round) }
+    val leadWidth = with(density) { 2.9.dp.toPx() }
+    val dimColor = remember { Color(0xFFFFB4AB).copy(alpha = 0.14f) }
+    val leadColor = remember { Color(0xFFFFF2F0) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (isReadyToRelease) {
+                    drawPath(path = allTicksPath, color = palette.readyBg, style = readyStroke)
+                    return@drawBehind
+                }
+
+                // 1 draw call for dim background ticks
+                drawPath(path = allTicksPath, color = dimColor, style = dimStroke)
+
+                val remainingTicks = ceil(remainingFractionState.value * WEAR_RIM_TICK_COUNT)
+                    .toInt()
+                    .coerceIn(0, WEAR_RIM_TICK_COUNT)
+                if (remainingTicks <= 0) return@drawBehind
+
+                val startLitIdx = WEAR_RIM_TICK_COUNT - remainingTicks
+                litTicksPath.rewind()
+                for (i in (startLitIdx + 1) until WEAR_RIM_TICK_COUNT) {
+                    val base = i * 4
+                    litTicksPath.moveTo(tickCoords[base], tickCoords[base + 1])
+                    litTicksPath.lineTo(tickCoords[base + 2], tickCoords[base + 3])
+                }
+                // 1 batched draw call for all lit coral ticks
+                drawPath(path = litTicksPath, color = palette.primaryBright, style = litStroke)
+
+                // 1 accent draw call for the leading countdown tick
+                val leadBase = startLitIdx * 4
+                drawLine(
+                    color = leadColor,
+                    start = Offset(tickCoords[leadBase], tickCoords[leadBase + 1]),
+                    end = Offset(tickCoords[leadBase + 2], tickCoords[leadBase + 3]),
+                    strokeWidth = leadWidth,
+                    cap = StrokeCap.Round,
+                )
+            },
+    )
+}
+
+@Composable
+private fun WearDragCueOverlay(
+    activeOrb: ActiveOrb,
+    nudgedOrb: ActiveOrb,
+    isCritical: Boolean,
+    isOutsideThreshold: Boolean,
+    isCountingDown: Boolean,
+    isReadyToRelease: Boolean,
+    remainingTenthsState: State<Int>,
+    snoozeMinutes: Int,
+    snoozeUntilText: String,
+    palette: WearRingingPalette,
+    modifier: Modifier = Modifier,
+) {
+    val cueText = when {
+        activeOrb == ActiveOrb.DONE && isCritical && isReadyToRelease ->
+            stringResource(R.string.ringing_ready_release)
+        activeOrb == ActiveOrb.DONE && isCritical && isCountingDown -> {
+            val remSec = remainingTenthsState.value / 10f
+            stringResource(R.string.ringing_hold_countdown, String.format(Locale.US, "%.1fs", remSec))
+        }
+        activeOrb == ActiveOrb.DONE && isCritical ->
+            stringResource(R.string.ringing_pull_out_hold)
+        activeOrb == ActiveOrb.DONE && isOutsideThreshold ->
+            stringResource(R.string.ringing_release_done)
+        activeOrb == ActiveOrb.DONE ->
+            stringResource(R.string.ringing_pull_out_done)
+        activeOrb == ActiveOrb.SNOOZE && isOutsideThreshold ->
+            stringResource(R.string.ringing_release_snooze, snoozeMinutes)
+        activeOrb == ActiveOrb.SNOOZE ->
+            stringResource(R.string.ringing_pull_out_snooze, snoozeUntilText)
+        nudgedOrb == ActiveOrb.DONE && isCritical ->
+            stringResource(R.string.ringing_drag_out_hold_hint)
+        nudgedOrb != ActiveOrb.NONE ->
+            stringResource(R.string.ringing_drag_out_hint)
+        else -> null
+    }
+
+    if (cueText != null) {
+        val cueColor = when {
+            isReadyToRelease -> palette.readyBg
+            isCountingDown -> palette.onSurface
+            activeOrb == ActiveOrb.SNOOZE || nudgedOrb == ActiveOrb.SNOOZE -> palette.tertiary
+            else -> palette.primaryBright
+        }
+        Text(
+            text = cueText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = cueColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
 private fun WearPullOutOrb(
     homeCenter: Offset,
     orbSize: androidx.compose.ui.unit.Dp,
-    offset: Offset,
+    offsetProvider: () -> Offset,
+    scaleProvider: () -> Float,
     bgColor: Color,
     borderColor: Color?,
     haloColor: Color,
-    haloPhase: Float,
+    haloPhaseProvider: () -> Float,
     showHalo: Boolean,
-    scale: Float,
     contentDescriptionText: String,
+    zIndexValue: Float,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -959,6 +1137,7 @@ private fun WearPullOutOrb(
     // Non-translating touch container anchored at homeCenter prevents coordinate feedback jitter while dragging
     Box(
         modifier = Modifier
+            .zIndex(zIndexValue)
             .offset {
                 IntOffset(
                     x = (homeCenter.x - halfPx).roundToInt(),
@@ -974,16 +1153,17 @@ private fun WearPullOutOrb(
         contentAlignment = Alignment.Center,
     ) {
         if (showHalo) {
-            val haloScale = 1.0f + haloPhase * 0.16f
-            val haloAlpha = 0.28f + haloPhase * 0.40f
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val phase = haloPhaseProvider()
+                        val haloScale = 1.0f + phase * 0.16f
                         scaleX = haloScale
                         scaleY = haloScale
+                        alpha = 0.28f + phase * 0.40f
                     }
-                    .border(BorderStroke(1.5.dp, haloColor.copy(alpha = haloAlpha)), CircleShape),
+                    .border(BorderStroke(1.5.dp, haloColor), CircleShape),
             )
         }
 
@@ -991,19 +1171,14 @@ private fun WearPullOutOrb(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationX = offset.x
-                    translationY = offset.y
-                    scaleX = scale
-                    scaleY = scale
+                    val o = offsetProvider()
+                    val s = scaleProvider()
+                    translationX = o.x
+                    translationY = o.y
+                    scaleX = s
+                    scaleY = s
                 }
-                .shadow(
-                    elevation = 6.dp,
-                    shape = CircleShape,
-                    ambientColor = bgColor,
-                    spotColor = bgColor,
-                )
-                .clip(CircleShape)
-                .background(bgColor)
+                .background(bgColor, CircleShape)
                 .then(
                     if (borderColor != null) {
                         Modifier.border(BorderStroke(1.5.dp, borderColor), CircleShape)
